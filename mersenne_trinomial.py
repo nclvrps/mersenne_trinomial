@@ -10,7 +10,7 @@
 #     "cpu_program: factor_ec" in the config, for the old one).  Factors go
 #     to results.txt, the others to remnants.txt as "s uD" (no factor of
 #     degree <= D).  tsfactor_cpu also keeps its own cpustage<N>.results.txt.
-#   GPU stage (--tsfactor): the remnants are scanned on by tsfactor_gpu
+#   GPU stage (--gpu): the remnants are scanned on by tsfactor_gpu
 #     (--gpu-program to use another binary) from D+1, results in
 #     remnants.results.txt.  Both stages can run at the same time in one
 #     directory: the GPU stage rereads the remnants as they grow.
@@ -601,7 +601,7 @@ def run_cpu_stage_mode():
         
     print("Notice: All requested processing is complete.", file=sys.stderr)
 
-def run_tsfactor_mode():
+def run_gpu_mode():
     tsfactor_exe = check_exe(gpu_program)
 
     while not sigterm_received:
@@ -673,7 +673,7 @@ def main():
                                      allow_abbrev=False)
     parser.add_argument("r", nargs="?", type=int, default=DEFAULT_R_VAL,
                         help=f"Mersenne exponent r (default: {DEFAULT_R_VAL})")
-    parser.add_argument("--tsfactor", action="store_true",
+    parser.add_argument("--gpu", action="store_true",
                         help="Run the GPU stage (tsfactor_gpu on the remnants) instead of the CPU stage")
     parser.add_argument("--cpu-program", dest="cpu_program", choices=["tsfactor_cpu", "factor_ec"],
                         default=None,
@@ -717,8 +717,8 @@ def main():
     signal.signal(signal.SIGINT, handle_sigint)
     signal.signal(signal.SIGTERM, handle_sigterm)
 
-    if args.tsfactor:
-        run_tsfactor_mode()
+    if args.gpu:
+        run_gpu_mode()
     else:
         run_cpu_stage_mode()
 
