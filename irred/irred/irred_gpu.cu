@@ -20,8 +20,9 @@ the Free Software Foundation, either version 3 of the License, or
    For odd s < r/2 both builds use the same modulus, so their states,
    residues and checkpoints are interchangeable.
 
-   Kernels: gf2_trin_sqr.cuh.  At start the available squaring kernels are
-   timed at the actual size and the fastest is used (--sq-kernel to choose).
+   Kernels: gf2_trin_sqr.cuh (top-level include/, shared with tsfactor_gpu).
+   At start the available squaring kernels are timed at the actual size and
+   the fastest is used (--sq-kernel to choose).
 
    Built with nvcc, or with g++ under the CUDA emulation (cuda_emul.h,
    -DIRRED_EMUL), which runs the kernels as loops on the CPU: slow, but it
@@ -58,7 +59,6 @@ static void gpu_fail(const char *what, cudaError_t e)
 #define CK(call) do { cudaError_t e_ = (call); \
                       if (e_ != cudaSuccess) gpu_fail(#call, e_); } while (0)
 
-static int g_dev = -1;
 static TrsqParams g_P;
 static int g_kern = TRSQ_K2;
 static size_t g_nw = 0;
@@ -127,7 +127,6 @@ int irred_gpu_open(int device, int verbose)
                                 cudaEventDisableTiming));
     CK(cudaEventCreateWithFlags(&g_ev[1], cudaEventBlockingSync |
                                 cudaEventDisableTiming));
-    g_dev = device;
     return 0;
 }
 

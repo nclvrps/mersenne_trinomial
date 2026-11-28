@@ -71,8 +71,8 @@ Some code may have been inspired by:
 
 // Version.  The fingerprint of a tuning record starts with this, so a
 // checkpoint tuned by another round is re-tuned when resumed.
-#define TS_ROUND 10
-#define TS_ROUND_STR "round 11"
+#define TS_ROUND 12
+#define TS_ROUND_STR "round 12"
 
 // ---------------------------------------------------------------------------
 // error checking: configuration, event log, statistics, fault injection
@@ -1306,6 +1306,7 @@ struct ScanOut {
     u64 d = 0;
     std::string hex;           // for FOUND
     u64 rlo = 0, rhi = 0;      // for RANGE
+    u64 cleared = 0;           // for GAVE_UP: no factor of degree <= this
     u64 degrees_scanned = 0;
     double wall = 0;
     int ec_restarts = 0;       // error-check restarts this s needed
@@ -1540,7 +1541,7 @@ static bool localize(TsDev &G, GcdPool &pool, const SParams &P, u64 r,
         FineHdr FH;
         std::vector<u64> fh;
         if (load_fine(P.ckpt_base, FH, fh) && FH.r == r && FH.s == G.s &&
-            FH.skip == P.skip && FH.m == (u64)G.m && FH.nw == (u64)G.nw &&
+            FH.skip <= P.skip && FH.m == (u64)G.m && FH.nw == (u64)G.nw &&
             FH.ka0 == ka && FH.q0 == (u64)q && FH.kcur >= ka &&
             FH.kcur + FH.qcur * FH.m <= ka + (u64)q * G.m) {
             if (!load_h(G, fh, nullptr, "the fine-DDF checkpoint")) {
@@ -2050,7 +2051,7 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
     if (!P.ckpt_base.empty()) {
         FineHdr FH;
         if (read_fine_hdr(P.ckpt_base, FH) && FH.r == r && FH.s == s &&
-            FH.skip == P.skip && FH.m == (u64)G.m && FH.nw == (u64)G.nw &&
+            FH.skip <= P.skip && FH.m == (u64)G.m && FH.nw == (u64)G.nw &&
             FH.q0 && FH.ka0 > P.skip) {
             if (P.verbose) {
                 printf("Found an interrupted fine DDF for s=%" PRIu64
@@ -2101,6 +2102,7 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
                 TS_CONSUME(pv, R);
             }
             out.kind = ScanOut::GAVE_UP;
+            out.cleared = vf - 1;               // every verdict is in
             if (P.verbose) {
                 printf("q > %ld so skipping further test\n", P.zq);
                 fflush(stdout);
@@ -2251,8 +2253,10 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         GcdRes R = pool.wait_get(pv.seq);
         TS_CONSUME(pv, R);
     }
-    if (!fine_resumed)
+    if (!fine_resumed) {
         out.kind = maxd_limited ? ScanOut::GAVE_UP : ScanOut::PRIMITIVE;
+        out.cleared = vf - 1;                   // >= rhigh (whole blocks)
+    }
     goto done;
 
 ec_retry:
@@ -2309,7 +2313,7 @@ static ScanOut scan_one_s(TsDev &G, GcdPool &pool, const SParams &P,
         if (!RS->valid && !P.ckpt_base.empty()) {
             RS->valid = load_ckpt(P.ckpt_base, RS->H, RS->h, RS->a) &&
                         RS->H.r == r && RS->H.s == s &&
-                        RS->H.skip == P.skip && RS->H.m == (u64)G.m &&
+                        RS->H.skip <= P.skip && RS->H.m == (u64)G.m &&
                         RS->H.nw == (u64)G.nw;
             RS->has_fh = false;
         }
@@ -3631,7 +3635,11 @@ static void ts_usage(TsPlatform &PL) {
         "       %s --version\n"
         "Options:\n"
         "  --skip D        REQUIRED: inputs have no factor of degree <= D\n"
-        "  --maxd D        do not scan degrees > D (emit \"s u\")\n"
+        "                  (a line \"s uD\" of the list says more for its s;\n"
+        "                  lines may also be results, which are skipped, so\n"
+        "                  a results or remnants file can be the list)\n"
+        "  --maxd D        do not scan degrees > D (emit \"s uD'\", D' >= D the\n"
+        "                  degree reached)\n"
         "  --m M           block size 2..64 (default: from the tuning)\n"
         "  --sched opt|linear   interval schedule (default opt: the expected-\n"
         "                  cost optimum by dynamic programming, from the\n"
@@ -3641,7 +3649,7 @@ static void ts_usage(TsPlatform &PL) {
         "                  makes the schedule reproducible)\n"
         "  --q0 N          linear schedule: blocks in the first interval\n"
         "                  (default 600/m)\n"
-        "  -z Q            emit \"s u\" when q would exceed Q (factor -z)\n"
+        "  -z Q            emit \"s uD\" when q would exceed Q (factor -z)\n"
         "  -Z Q            cap q at Q but keep scanning\n"
         "  --out PREFIX    results -> PREFIX.results.txt (default ts);\n"
         "                  checkpoints PREFIX_r<r>_s<s>.ckpt; one process\n"
@@ -3715,6 +3723,59 @@ static std::set<u64> list_ckpt_s(const std::string &prefix, u64 r) {
     }
     closedir(d);
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// Survivor lists and results files, one s per line (round 12).  A line may
+// say what is already known about s, so that a results file, or
+// mersenne_trinomial.py's remnants file, can be the next run's list:
+//     s               a survivor: no factor of degree <= --skip
+//     s uD            no factor of degree <= D (written since round 12)
+//     s u D           the same (mersenne_trinomial.py's remnants.txt)
+//     s u             gave up, D not recorded (round 11 and older, factor)
+//     s d p<hex>      least factor has degree d          } resolved: not
+//     s primitive     s irreducible     s rA-B           } scanned again
+// Anything after these fields is ignored; '#' starts a comment line.
+enum SLine { SL_EMPTY, SL_BAD, SL_PLAIN, SL_U, SL_UD, SL_RESOLVED };
+
+static SLine parse_sline(const char *p, u64 &sv, u64 &d) {
+    auto sp = [](const char *&q) { while (*q == ' ' || *q == '\t') q++; };
+    auto num = [](const char *&q, u64 &v) {
+        if (!isdigit((unsigned char)*q)) return false;
+        v = 0;
+        while (isdigit((unsigned char)*q)) {
+            if (v > (~0ULL - 9) / 10) return false;
+            v = v * 10 + (u64)(*q++ - '0');
+        }
+        return true;
+    };
+    auto end_tok = [](const char *q) {
+        return *q == 0 || *q == '\n' || *q == '\r' || *q == ' ' ||
+               *q == '\t';
+    };
+    sp(p);
+    if (*p == '#' || *p == '\n' || *p == '\r' || !*p) return SL_EMPTY;
+    if (!num(p, sv) || !end_tok(p)) return SL_BAD;
+    sp(p);
+    if (*p == 0 || *p == '\n' || *p == '\r' || *p == '#') return SL_PLAIN;
+    if (*p == 'u') {
+        p++;
+        if (num(p, d)) return end_tok(p) ? SL_UD : SL_BAD;
+        if (!end_tok(p)) return SL_BAD;
+        sp(p);
+        if (num(p, d)) return end_tok(p) ? SL_UD : SL_BAD;
+        return SL_U;
+    }
+    if (isdigit((unsigned char)*p)) {          // s d p<hex>
+        u64 dd;
+        if (!num(p, dd) || !end_tok(p)) return SL_BAD;
+        sp(p);
+        return *p == 'p' ? SL_RESOLVED : SL_BAD;
+    }
+    if (!strncmp(p, "primitive", 9) || !strncmp(p, "irreducible", 11))
+        return SL_RESOLVED;
+    if (*p == 'r' && isdigit((unsigned char)p[1])) return SL_RESOLVED;
+    return SL_BAD;
 }
 
 static int ts_main(int argc, char **argv, TsPlatform &PL) {
@@ -4050,50 +4111,114 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         exit(1);
     }
 
-    // survivors
-    std::vector<u64> svs;
+    // survivors (round 12: a line may carry the degree s is known clear to,
+    // or a result -- see parse_sline)
+    std::vector<u64> svs;                  // in order of first appearance
+    std::map<u64, u64> known;              // s -> degree known clear
+    std::set<u64> list_resolved;           // resolved lines in the list
+    auto rhigh_of = [&](u64 sv) { return swan_applies(r, sv) ? r / 3 : r / 2; };
     {
         FILE *f = fopen(surv_path.c_str(), "r");
         if (!f) { fprintf(stderr, "cannot open %s\n", surv_path.c_str());
                   exit(1); }
-        char line[256];
+        char line[512];
+        u64 ln = 0;
         while (fgets(line, sizeof(line), f)) {
-            char *p = line;
-            while (*p == ' ' || *p == '\t') p++;
-            if (*p == '#' || *p == '\n' || !*p) continue;
-            u64 sv = strtoull(p, 0, 10);
-            if (!(sv >= 1 && 2 * sv < r)) {
-                fprintf(stderr, "bad survivor s=%" PRIu64
-                        " (need 1 <= s <= (r-1)/2)\n", sv);
+            ln++;
+            u64 sv = 0, d = 0;
+            SLine k = parse_sline(line, sv, d);
+            if (k == SL_EMPTY) continue;
+            line[strcspn(line, "\r\n")] = 0;
+            if (k == SL_BAD) {
+                fprintf(stderr, "%s line %" PRIu64 ": \"%.80s\" is not a "
+                        "survivor line (s, s uD, s u, or a result line)\n",
+                        surv_path.c_str(), ln, line);
                 exit(1);
             }
-            svs.push_back(sv);
+            if (!(sv >= 1 && 2 * sv < r)) {
+                fprintf(stderr, "%s line %" PRIu64 ": bad survivor s=%" PRIu64
+                        " (need 1 <= s <= (r-1)/2)\n", surv_path.c_str(), ln,
+                        sv);
+                exit(1);
+            }
+            if (k == SL_RESOLVED) { list_resolved.insert(sv); continue; }
+            if (k == SL_UD && d >= rhigh_of(sv)) {
+                fprintf(stderr, "%s line %" PRIu64 ": \"%.80s\": the scan of "
+                        "s ends at degree %" PRIu64 "; a survivor clear to "
+                        "there is irreducible, so this line is suspect\n",
+                        surv_path.c_str(), ln, line, rhigh_of(sv));
+                exit(1);
+            }
+            auto it = known.find(sv);
+            if (it == known.end()) {
+                svs.push_back(sv);
+                it = known.emplace(sv, 0).first;
+            }
+            if (k == SL_UD && d > it->second) it->second = d;
         }
         fclose(f);
-    }
-    fprintf(stderr, "%zu survivors from %s\n", svs.size(), surv_path.c_str());
-
-    // resume: completed s from the results file
-    std::string res_path = out_prefix + ".results.txt";
-    std::set<u64> done_s;
-    {
-        std::ifstream in(res_path);
-        if (in) {
-            u64 sv;
-            for (;;) {
-                if (in >> sv) {
-                    if (sv) done_s.insert(sv);
-                } else if (in.eof() || in.bad()) {
-                    break;                 // nothing left, or an I/O error
-                } else {
-                    in.clear();            // line didn't start with a number
-                }
-                in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            }
-            fprintf(stderr, "%zu already completed in %s\n", done_s.size(),
-                    res_path.c_str());
+        if (!list_resolved.empty()) {
+            std::vector<u64> keep;
+            for (u64 sv : svs) if (!list_resolved.count(sv)) keep.push_back(sv);
+            svs.swap(keep);
         }
     }
+    {
+        size_t nk = 0;
+        for (u64 sv : svs) if (known[sv] > P.skip) nk++;
+        fprintf(stderr, "%zu survivors from %s", svs.size(), surv_path.c_str());
+        if (nk) fprintf(stderr, " (%zu known clear past --skip %" PRIu64 ")",
+                        nk, P.skip);
+        if (!list_resolved.empty())
+            fprintf(stderr, "; %zu resolved line(s) skipped",
+                    list_resolved.size());
+        fprintf(stderr, "\n");
+    }
+
+    // resume: what the results file already has.  A result, or a "u" line
+    // without a degree, finishes s.  A "uD" line finishes s for a run whose
+    // --maxd is <= D (and for any -z run); otherwise the scan continues
+    // from D+1 -- so a --maxd stage and the open-ended stage after it can
+    // share one --out prefix.
+    std::string res_path = out_prefix + ".results.txt";
+    std::set<u64> done_s;
+    u64 n_res_cont = 0;
+    {
+        FILE *f = fopen(res_path.c_str(), "r");
+        if (f) {
+            char line[512];
+            while (fgets(line, sizeof(line), f)) {
+                u64 sv = 0, d = 0;
+                SLine k = parse_sline(line, sv, d);
+                if (!sv) continue;
+                if (k == SL_RESOLVED || k == SL_U) {
+                    done_s.insert(sv);
+                } else if (k == SL_UD) {
+                    if (P.maxd ? d >= P.maxd : P.zq != 0) {
+                        done_s.insert(sv);
+                    } else {
+                        auto it = known.find(sv);
+                        if (it != known.end() && d > it->second) {
+                            it->second = d;
+                            n_res_cont++;
+                        }
+                    }
+                }
+            }
+            fclose(f);
+            fprintf(stderr, "%zu already completed in %s\n", done_s.size(),
+                    res_path.c_str());
+            if (n_res_cont)
+                fprintf(stderr, "%" PRIu64 " continue past the degree they "
+                        "reached in %s\n", n_res_cont, res_path.c_str());
+        }
+    }
+    // the degree each s is known clear to: --skip, the list, the results
+    auto skip_of = [&](u64 sv) {
+        auto it = known.find(sv);
+        u64 k = it == known.end() ? 0 : it->second;
+        return k > P.skip ? k : P.skip;
+    };
 
     // Checkpoints of this list's pending s (round 10: one set per s).
     // They are processed first, in list order; the first one's tuning
@@ -4124,14 +4249,17 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             CkptHdr H;
             bool have = false;
             const char *sfx[3] = {"", ".1", ".2"};
+            const u64 sk = skip_of(sv);
             for (int g = 0; g < 3 && !have; g++) {
                 int rc = read_ckpt_hdr(base + sfx[g], H);
-                if (rc == 1 && H.r == r && H.s == sv && H.skip == P.skip)
+                // a checkpoint made with less known (smaller skip) is still
+                // valid; one that assumed more is not
+                if (rc == 1 && H.r == r && H.s == sv && H.skip <= sk)
                     have = true;
                 else if (rc == 1 && g == 0)
-                    fprintf(stderr, "note: %s is for skip %" PRIu64
-                            ", not %" PRIu64 "; ignored\n", base.c_str(),
-                            H.skip, P.skip);
+                    fprintf(stderr, "note: %s assumes no factor of degree <= %"
+                            PRIu64 ", more than the %" PRIu64 " known now; "
+                            "ignored\n", base.c_str(), H.skip, sk);
                 else if (rc == -1 && g == 0)
                     fprintf(stderr, "note: %s is unreadable or from an "
                             "earlier round (format 1); ignored\n",
@@ -4139,7 +4267,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             }
             FineHdr FH;
             bool fine = read_fine_hdr(base, FH) && FH.r == r && FH.s == sv &&
-                        FH.skip == P.skip;
+                        FH.skip <= sk;
             if (have || fine) resumable.push_back(sv);
             if (have && !ck_tune_s && H.tune.valid) {
                 ck_tune = H.tune;
@@ -4296,23 +4424,28 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     bool interrupted = false, ec_fatal = false;
     u64 ec_fatal_s = 0;
     int last_mb_note = 0;
+    u64 last_mb_k0 = 0;
     for (u64 sv : svs) {
         if (done_s.count(sv)) continue;
         if (g_stop) { interrupted = true; break; }
         if (P.verbose) printf("== s=%" PRIu64 " ==\n", sv);
         SParams Ps = P;
+        Ps.skip = skip_of(sv);
         Ps.ckpt_base = no_ckpt ? std::string()
                                : ckpt_base_for(out_prefix, r, sv);
+        if (Ps.skip != P.skip && P.verbose)
+            printf("(s=%" PRIu64 " is known to have no factor of degree <= %"
+                   PRIu64 ")\n", sv, Ps.skip);
         ResumeState RS;
         int m_s = m;
         if (!no_ckpt) {
             RS.valid = load_ckpt(Ps.ckpt_base, RS.H, RS.h, RS.a) &&
-                       RS.H.r == r && RS.H.s == sv && RS.H.skip == P.skip &&
+                       RS.H.r == r && RS.H.s == sv && RS.H.skip <= Ps.skip &&
                        RS.H.nw == (u64)G.nw && RS.H.m >= 2 && RS.H.m <= 64;
             FineHdr FH;
             if (RS.valid) m_s = (int)RS.H.m;
             else if (read_fine_hdr(Ps.ckpt_base, FH) && FH.r == r &&
-                     FH.s == sv && FH.skip == P.skip && FH.nw == (u64)G.nw)
+                     FH.s == sv && FH.skip <= Ps.skip && FH.nw == (u64)G.nw)
                 m_s = (int)FH.m;
             if (m_s != m)
                 fprintf(stderr, "note: s=%" PRIu64 " resumes with the "
@@ -4320,16 +4453,17 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                         m);
         }
         if (m_s == m && !RS.valid && !want_m) {
-            int mb = maxd_block_size(P, r, sv, m);
+            int mb = maxd_block_size(Ps, r, sv, m);
             if (mb != m) {
-                if (mb != last_mb_note) {
-                    u64 k0 = P.skip + 1, L = P.maxd - k0 + 1;
+                u64 k0 = Ps.skip + 1, L = P.maxd - k0 + 1;
+                if (mb != last_mb_note || k0 != last_mb_k0) {
                     fprintf(stderr, "block size %d instead of %d for the scan "
                             "%" PRIu64 "..%" PRIu64 " (one interval): %" PRIu64
                             " blocks end at --maxd exactly (m=%d: at %" PRIu64
                             ")\n", mb, m, k0, P.maxd, (L + mb - 1) / mb, m,
                             k0 + (L + m - 1) / m * m - 1);
                     last_mb_note = mb;
+                    last_mb_k0 = k0;
                 }
                 m_s = mb;
             }
@@ -4348,9 +4482,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             printf("%s%s\n", buf, o.hex.c_str());
             n_found++;
             break;
-        case ScanOut::GAVE_UP:
-            fprintf(rf, "%" PRIu64 " u\n", sv);
-            printf("%" PRIu64 " u\n", sv);
+        case ScanOut::GAVE_UP:         // round 12: with the degree reached
+            fprintf(rf, "%" PRIu64 " u%" PRIu64 "\n", sv, o.cleared);
+            printf("%" PRIu64 " u%" PRIu64 "\n", sv, o.cleared);
             n_u++;
             break;
         case ScanOut::PRIMITIVE: {

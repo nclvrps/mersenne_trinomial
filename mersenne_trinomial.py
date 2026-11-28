@@ -1,4 +1,23 @@
 #!/usr/bin/env python3
+# mersenne_trinomial.py -- runs the factor search on the coarse_sieve
+# survivors in two stages, in the current directory:
+#
+#   CPU stage (default): every survivor of the newest out<k>.survivors.txt
+#     (or <r>_<k>.survivors.txt) is scanned from degree k+1 to
+#     maxd = k + m*q (config m, q; 55 + 14*16 = 279), by `instances`
+#     processes, `batchsize` survivors at a time.  The program is
+#     tsfactor_cpu (since tsfactor round 12; --cpu-program factor_ec, or
+#     "cpu_program: factor_ec" in the config, for the old one).  Factors go
+#     to results.txt, the others to remnants.txt as "s uD" (no factor of
+#     degree <= D).  tsfactor_cpu also keeps its own cpustage<N>.results.txt.
+#   GPU stage (--tsfactor): the remnants are scanned on by tsfactor_gpu
+#     (--gpu-program to use another binary) from D+1, results in
+#     remnants.results.txt.  Both stages can run at the same time in one
+#     directory: the GPU stage rereads the remnants as they grow.
+#
+# Survivors with a result in any *results.txt file are done; remnants are
+# read from remnants files ("s u D" before round 12, "s uD" since) and from
+# the "s uD" lines of results files.
 import os
 import sys
 import glob
@@ -24,15 +43,35 @@ config_params = {
     'q': 16,
     'batchsize': 10,
     'instances': 1,
-    'tsfactor_env': None
+    'tsfactor_env': None,
+    'cpu_program': 'tsfactor_cpu',
 }
 ranges = []
 
 # Command-line overrides (set in main())
 cli_ranges = None        # list of (start, end) tuples, or None if --range not given
 cli_tsfactor_env = None  # dict, or None if --tsfactor_env not given
-exe_dir = "."            # directory containing factor_ec / tsfactor
+exe_dir = "."            # directory containing factor_ec / tsfactor_cpu / tsfactor_gpu
 library_path = None      # value to put in LD_LIBRARY_PATH for the executables
+cli_cpu_program = None   # --cpu-program (overrides the config file)
+gpu_program = "tsfactor_gpu"   # --gpu-program
+
+# Result lines (factor_ec, tsfactor_cpu, tsfactor_gpu all print these):
+#   s d p<hex>          least factor, degree d
+#   s primitive | s irreducible
+#   s rA-B              factor with degree in [A, B] not resolved (tsfactor)
+#   s u                 gave up, degree reached not recorded (factor_ec,
+#                       tsfactor before round 12)
+#   s uD                gave up with no factor of degree <= D (tsfactor
+#                       since round 12); remnants.txt lines "s u D" (written
+#                       by this script before round 12) mean the same
+RE_FACTOR = re.compile(r"^(\d+)\s+(\d+)\s+p[0-9a-f]+$")
+RE_FINAL = re.compile(r"^(\d+)\s+(primitive|irreducible|u|r\d+-\d+)$")
+RE_UDEG = re.compile(r"^(\d+)\s+u\s*(\d+)$")
+
+# CPU-stage instance slots: each slot is one process at a time with its own
+# --out prefix (tsfactor_cpu locks its prefix)
+free_slots = []
 
 # State for survivors and dispatching
 unprocessed_survivors = []  
@@ -173,7 +212,8 @@ def read_config():
         'q': 16,
         'batchsize': 10,
         'instances': 1,
-        'tsfactor_env': None
+        'tsfactor_env': None,
+        'cpu_program': 'tsfactor_cpu',
     }
     
     with open(config_path, 'r') as f:
@@ -205,6 +245,11 @@ def read_config():
                     new_params[key] = int(val)
                 except ValueError:
                     pass
+            elif key in ['cpu_program', 'cpu-program']:
+                if val in ('tsfactor_cpu', 'factor_ec'):
+                    new_params['cpu_program'] = val
+                else:
+                    print(f"WARNING: unknown cpu_program '{val}' in config (tsfactor_cpu or factor_ec)", file=sys.stderr)
             elif key in ['tsfactor_env', 'tsfactor-env']:
                 if cli_tsfactor_env is None:   # command-line value overrides config
                     try:
@@ -218,6 +263,8 @@ def read_config():
         new_ranges = list(cli_ranges)
     if cli_tsfactor_env is not None:
         new_params['tsfactor_env'] = dict(cli_tsfactor_env)
+    if cli_cpu_program is not None:
+        new_params['cpu_program'] = cli_cpu_program
 
     physical_cores = get_linux_physical_cores()
     if new_params['instances'] > physical_cores:
@@ -307,7 +354,7 @@ def fetch_base_survivors():
         with open(rf, 'r') as f:
             for line in f:
                 line = line.strip()
-                match_sdp = re.match(r"^(\d+)\s+(\d+)\s+p[0-9a-f]+$", line)
+                match_sdp = RE_FACTOR.match(line)
                 if match_sdp:
                     s = int(match_sdp.group(1))
                     d = int(match_sdp.group(2))
@@ -317,7 +364,10 @@ def fetch_base_survivors():
                     remove_s.add(s)
                     continue
                     
-                match_rem = re.match(r"^(\d+)\s+(primitive|irreducible|u)$", line)
+                # final: primitive, irreducible, a range, or "u" without a
+                # degree.  "s uD" lines (tsfactor round 12) are remnants, read
+                # by read_remnants()
+                match_rem = RE_FINAL.match(line)
                 if match_rem:
                     s = int(match_rem.group(1))
                     if not (1 <= s <= r_val // 2):
@@ -327,6 +377,26 @@ def fetch_base_survivors():
                     
     survivors_set = [s for s in survivors_set if s not in remove_s]
     return survivors_set
+
+def read_remnants():
+    """s -> the degree it is known clear to, from remnants files ("s u D" or
+    "s uD") and from the "s uD" lines of results files (tsfactor's own
+    PREFIX.results.txt).  Where two say different degrees, both are true:
+    the larger counts."""
+    deg = {}
+    for rf in make_filelist("remnants") + make_filelist("results"):
+        with open(rf, 'r') as f:
+            for line in f:
+                m = RE_UDEG.match(line.strip())
+                if not m:
+                    continue
+                s, d = int(m.group(1)), int(m.group(2))
+                if not (1 <= s <= r_val // 2) or not (2 <= d <= r_val // 2):
+                    print(f"Error: Invalid bounds in {rf}: s={s}, degree={d}", file=sys.stderr)
+                    sys.exit(1)
+                if d > deg.get(s, 0):
+                    deg[s] = d
+    return deg
 
 # ==========================================
 # Signal Handlers
@@ -348,11 +418,44 @@ def handle_sigterm(sig, frame):
     sigterm_received = True
 
 # ==========================================
-# Worker Thread (factor_ec mode)
+# Worker Thread (the CPU stage: tsfactor_cpu or factor_ec)
 # ==========================================
-def worker_thread():
+def record_line(line, curr_maxd, prog):
+    """A result line from the CPU stage: factors (and other final results) to
+    results.txt, give-ups to remnants.txt as "s uD"."""
+    if prog == 'factor_ec':
+        # factor.cpp stopped by -maxd says "primitive" (or "irreducible", or
+        # "u"): all three mean no factor of degree <= maxd
+        m = re.match(r"^(\d+)\s+(primitive|irreducible|u)$", line)
+        if m:
+            with file_lock:
+                with open("remnants.txt", "a") as rmf:
+                    rmf.write(f"{m.group(1)} u{curr_maxd}\n")
+            return True
+    if RE_FACTOR.match(line) or re.match(r"^\d+\s+(primitive|irreducible|r\d+-\d+)$", line):
+        with file_lock:
+            with open("results.txt", "a") as rf:
+                rf.write(line + "\n")
+        return True
+    m = RE_UDEG.match(line)
+    if m:                                   # tsfactor: the degree reached
+        with file_lock:
+            with open("remnants.txt", "a") as rmf:
+                rmf.write(f"{m.group(1)} u{m.group(2)}\n")
+        return True
+    return False
+
+def worker_thread(slot):
     global pending_survivors
-    
+    try:
+        worker_loop(slot)
+    finally:
+        with state_lock:
+            free_slots.append(slot)
+
+def worker_loop(slot):
+    global pending_survivors
+
     while not sigterm_received:
         with state_lock:
             if drawdown_mode or not pending_survivors:
@@ -367,6 +470,7 @@ def worker_thread():
             
             m = config_params['m']
             q = config_params['q']
+            prog = config_params['cpu_program']
             local_k = k_val
         
         if not batch:
@@ -374,14 +478,24 @@ def worker_thread():
             
         computed_maxd = local_k + m * q * 1 * (1 + 1) // 2
 
-        cmd = [exe_path("factor_ec"), "-v", "-p", "-f", "1", "-s0", "101", "-s1", "100",
-               "-k", str(local_k), "-skip", str(local_k), "-m", str(m), "-q", str(q), "-maxd", str(computed_maxd), str(r_val)]
+        if prog == 'factor_ec':
+            cmd = [exe_path("factor_ec"), "-v", "-p", "-f", "1", "-s0", "101", "-s1", "100",
+                   "-k", str(local_k), "-skip", str(local_k), "-m", str(m), "-q", str(q),
+                   "-maxd", str(computed_maxd), str(r_val)]
+        else:
+            # tsfactor_cpu: its own block size (tuned at start; chosen so that
+            # the blocks end at --maxd exactly), one --out prefix per slot,
+            # no checkpoints (a survivor takes a minute or two here; an
+            # interrupted one is simply redone, by whichever slot gets it)
+            cmd = [exe_path("tsfactor_cpu"), str(r_val), "/dev/stdin",
+                   "--skip", str(local_k), "--maxd", str(computed_maxd),
+                   "--out", f"cpustage{slot}", "--no-ckpt", "-v"]
 
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
                     start_new_session=True, env=make_exe_env())
         except FileNotFoundError:
-            print(f"Error: '{exe_path('factor_ec')}' executable not found.", file=sys.stderr)
+            print(f"Error: '{cmd[0]}' executable not found.", file=sys.stderr)
             sys.exit(1)
             
         try:
@@ -407,7 +521,7 @@ def worker_thread():
                 if curr_mind != k_val + 1:
                     print(f"WARNING: Expected start degree ({k_val + 1}) does not match Interval start ({curr_mind})", file=sys.stderr)
                 curr_maxd = int(match_interval.group(2))
-                if curr_maxd != computed_maxd:
+                if curr_maxd != computed_maxd and prog == 'factor_ec':
                     print(f"WARNING: Calculated maxd ({computed_maxd}) does not match Interval maxd ({curr_maxd})", file=sys.stderr)
                 continue
                 
@@ -417,57 +531,40 @@ def worker_thread():
                 print(f"   ### squares/products took {curr_sp}", file=sys.stderr)
                 continue
 
-            match_gcd = re.match(r"^gcd took (\d+\.\d+)$", line)
+            match_gcd = re.match(r"^gcd (?:\d+\.\.\d+ )?took (\d+\.\d+)$", line)
             if match_gcd:
                 curr_gcd = float(match_gcd.group(1))
                 print(f"   ### gcd took {curr_gcd}", file=sys.stderr)
                 continue
                 
-            match_sdp = re.match(r"^(\d+)\s+(\d+)\s+p[0-9a-f]+$", line)
-            if match_sdp:
-                with file_lock:
-                    with open("results.txt", "a") as rf:
-                        rf.write(line + "\n")
-                continue
-                
-            match_remnant = re.match(r"^(\d+)\s+(primitive|irreducible|u)$", line)
-            if match_remnant:
-                s_val = match_remnant.group(1)
-                with file_lock:
-                    with open("remnants.txt", "a") as rmf:
-                        rmf.write(f"{s_val} u {curr_maxd}\n")
-                continue
+            record_line(line, curr_maxd, prog)
                 
         proc.wait()
+        if proc.returncode == 3:
+            # tsfactor_cpu: a persistent hardware fault (its error checking
+            # failed repeatedly from the same verified state)
+            print(f"Error: {cmd[0]} reported a PERSISTENT hardware fault (exit status 3); "
+                  f"see cpustage{slot}.ec.log. Stopping this instance.", file=sys.stderr)
+            return
 
 # ==========================================
 # Execution Modes
 # ==========================================
-def run_factor_ec_mode():
-    global unprocessed_survivors, pending_survivors
-
-    check_exe("factor_ec")
+def run_cpu_stage_mode():
+    global unprocessed_survivors, pending_survivors, free_slots
 
     survivors_set = fetch_base_survivors()
+    prog = config_params['cpu_program']
+    check_exe(prog)
+    print(f"Notice: CPU stage program: {prog}"
+          + (" (--cpu-program factor_ec for the old one)" if prog == 'tsfactor_cpu' else ""),
+          file=sys.stderr)
     if not survivors_set:
         print("Notice: All ranges completed (survivors set empty).", file=sys.stderr)
         sys.exit(0)
 
-    remnant_files = make_filelist("remnants")
-    remove_s = set()
-    
-    for rf in remnant_files:
-        with open(rf, 'r') as f:
-            for line in f:
-                line = line.strip()
-                match_rem = re.match(r"^(\d+)\s+u\s+(\d+)$", line)
-                if match_rem:
-                    s = int(match_rem.group(1))
-                    maxd = int(match_rem.group(2))
-                    if not (1 <= s <= r_val // 2) or not (2 <= maxd <= r_val // 3):
-                        print(f"Error: Invalid bounds in remnants file {rf}: s={s}, maxd={maxd}", file=sys.stderr)
-                        sys.exit(1)
-                    remove_s.add(s)
+    # survivors already past the CPU stage (a remnant at any degree)
+    remove_s = set(read_remnants())
 
     survivors_set = [s for s in survivors_set if s not in remove_s]
     if not survivors_set:
@@ -476,6 +573,7 @@ def run_factor_ec_mode():
 
     unprocessed_survivors = survivors_set
     filter_pending_survivors()
+    free_slots = list(range(config_params['instances']))
     
     active_threads = []
     try:
@@ -489,9 +587,12 @@ def run_factor_ec_mode():
                 if not active_threads:
                     break
             elif has_work and len(active_threads) < target_instances:
-                t = threading.Thread(target=worker_thread, daemon=True)
-                t.start()
-                active_threads.append(t)
+                with state_lock:
+                    slot = free_slots.pop(0) if free_slots else None
+                if slot is not None:
+                    t = threading.Thread(target=worker_thread, args=(slot,), daemon=True)
+                    t.start()
+                    active_threads.append(t)
             elif not has_work and not active_threads:
                 break
             time.sleep(0.1)
@@ -501,7 +602,7 @@ def run_factor_ec_mode():
     print("Notice: All requested processing is complete.", file=sys.stderr)
 
 def run_tsfactor_mode():
-    tsfactor_exe = check_exe("tsfactor")
+    tsfactor_exe = check_exe(gpu_program)
 
     while not sigterm_received:
         if drawdown_mode:
@@ -514,25 +615,10 @@ def run_tsfactor_mode():
             
         base_survivors_set = set(base_survivors)
 
-        remnants_set = set()
-        s_maxd_map = {}
-        remnant_files = make_filelist("remnants")
-        
-        for rf in remnant_files:
-            with open(rf, 'r') as f:
-                for line in f:
-                    line = line.strip()
-                    match_rem = re.match(r"^(\d+)\s+u\s+(\d+)$", line)
-                    if match_rem:
-                        s = int(match_rem.group(1))
-                        maxd = int(match_rem.group(2))
-                        
-                        if s in base_survivors_set:
-                            if s in s_maxd_map and s_maxd_map[s] != maxd:
-                                print(f"Error: Conflicting maxd for s={s}: {s_maxd_map[s]} and {maxd}", file=sys.stderr)
-                                sys.exit(1)
-                            s_maxd_map[s] = maxd
-                            remnants_set.add((s, maxd))
+        # remnants files ("s u D" / "s uD") and the "s uD" lines of results
+        # files; where they differ for an s, the larger degree counts
+        remnants_set = set((s, d) for s, d in read_remnants().items()
+                           if s in base_survivors_set)
 
         if not remnants_set:
             print("Notice: Final remnants set is empty. Terminating.", file=sys.stderr)
@@ -548,7 +634,7 @@ def run_tsfactor_mode():
         sorted_maxd_keys = sorted(maxd_groups.keys(), key=lambda maxd: maxd_groups[maxd][0])
 
         for maxd in sorted_maxd_keys:
-            print(f"Notice: Processing remnants having maxd: {maxd}", file=sys.stderr)
+            print(f"Notice: Processing {len(maxd_groups[maxd])} remnants known clear to degree {maxd}", file=sys.stderr)
 
             if sigterm_received or drawdown_mode:
                 break
@@ -569,7 +655,7 @@ def run_tsfactor_mode():
                 # same verified state fail repeatedly: a persistent hardware
                 # fault.  Relaunching would only repeat it, so stop here.
                 if proc.returncode == 3:
-                    print("Error: tsfactor reported a PERSISTENT hardware fault "
+                    print(f"Error: {gpu_program} reported a PERSISTENT hardware fault "
                           "(exit status 3); see remnants.ec.log. Stopping.", file=sys.stderr)
                     sys.exit(3)
             except FileNotFoundError:
@@ -581,13 +667,19 @@ def run_tsfactor_mode():
         time.sleep(1)
 
 def main():
-    global r_val, cli_ranges, cli_tsfactor_env, exe_dir, library_path
+    global r_val, cli_ranges, cli_tsfactor_env, exe_dir, library_path, cli_cpu_program, gpu_program
 
     parser = argparse.ArgumentParser(description="Mersenne Trinomial processing script",
                                      allow_abbrev=False)
     parser.add_argument("r", nargs="?", type=int, default=DEFAULT_R_VAL,
                         help=f"Mersenne exponent r (default: {DEFAULT_R_VAL})")
-    parser.add_argument("--tsfactor", action="store_true", help="Run in tsfactor mode")
+    parser.add_argument("--tsfactor", action="store_true",
+                        help="Run the GPU stage (tsfactor_gpu on the remnants) instead of the CPU stage")
+    parser.add_argument("--cpu-program", dest="cpu_program", choices=["tsfactor_cpu", "factor_ec"],
+                        default=None,
+                        help="CPU stage program (default tsfactor_cpu; config key cpu_program)")
+    parser.add_argument("--gpu-program", dest="gpu_program", default="tsfactor_gpu", metavar="NAME",
+                        help="GPU stage program (default tsfactor_gpu; 'tsfactor' for a build before round 12)")
     parser.add_argument("--tsfactor_env", "--tsfactor-env", dest="tsfactor_env", default=None,
                         metavar="ENV",
                         help="Environment for tsfactor, e.g. 'A=1 B=2' (overrides config file)")
@@ -595,9 +687,9 @@ def main():
                         help="Range of s values, same syntax as config 'range:' lines; may be "
                              "given multiple times; overrides all config-file ranges")
     parser.add_argument("--path", default=".", metavar="DIR",
-                        help="Directory containing factor_ec / tsfactor (default: current directory)")
+                        help="Directory containing factor_ec / tsfactor_cpu / tsfactor_gpu (default: current directory)")
     parser.add_argument("--library-path", dest="library_path", default=None, metavar="DIR",
-                        help="Directory to put in LD_LIBRARY_PATH for factor_ec / tsfactor")
+                        help="Directory to put in LD_LIBRARY_PATH for the programs")
     args = parser.parse_args()
 
     if args.r <= 0:
@@ -605,6 +697,8 @@ def main():
     r_val = args.r
     exe_dir = args.path
     library_path = args.library_path
+    cli_cpu_program = args.cpu_program
+    gpu_program = args.gpu_program
 
     if args.tsfactor_env is not None:
         try:
@@ -626,7 +720,7 @@ def main():
     if args.tsfactor:
         run_tsfactor_mode()
     else:
-        run_factor_ec_mode()
+        run_cpu_stage_mode()
 
 if __name__ == "__main__":
     main()

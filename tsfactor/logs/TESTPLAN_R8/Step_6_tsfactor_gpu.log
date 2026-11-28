@@ -1,0 +1,112 @@
+$ python3 ./mersenne_trinomial.py.NEW --range 0-1000 --path bin --gpu
+Notice: Using k=55 from out55.survivors.txt
+Notice: Processing 5 remnants known clear to degree 279
+tsfactor_gpu round 12 (GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to remnants.ec.log
+hint: with --gcd-threads 1, --pend-max 2 lets the scan run one interval
+ahead of the single GCD worker at no extra CPU cost
+5 survivors from /dev/stdin
+GPU squaring kernel: k2 0.126 ms (fused 0.231, k4 0.129, k8 0.144; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.3 ms
+  fused tlv=2 blv=2 maxch=off           196.6 ms
+  fused tlv=2 blv=3 maxch=off           195.5 ms
+  fused tlv=2 blv=4 maxch=off           205.2 ms
+  fused tlv=3 blv=2 maxch=off           151.8 ms
+  fused tlv=3 blv=3 maxch=off           150.4 ms
+  fused tlv=3 blv=4 maxch=off           160.3 ms
+  fused tlv=4 blv=2 maxch=off           278.4 ms
+  fused tlv=4 blv=3 maxch=off           277.0 ms
+  fused tlv=4 blv=4 maxch=off           286.9 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.128 ms, t_mul 227.7 ms) (10.7 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table snapshot 682 MB each, up to 3 kept (--hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=279 m=42 gcd-threads=1 pend-max=1
+== s=266 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.609729
+Current q 20
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 280..1119:
+   squares/products took 7.9 (wct 7.9), per term 0.009 (wct 0.009)
+   [components cumulative: sq 3.2  horner 0.0  mul 4.6]
+   gcd 280..1119 took 20.111388  ** HIT **
+CanZass took 0.002186, total degree 1879, small degree 453
+266 453 p2cf2...
+== s=266 done in 30.6 s (840 degrees) ==
+== s=588 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.703726
+Current q 23
+   [schedule G 2143 degrees: gcd 20.1 s, 9.38 ms/degree]
+Interval 280..1245:
+   squares/products took 9.1 (wct 9.1), per term 0.009 (wct 0.009)
+   [components cumulative: sq 3.7  horner 0.0  mul 5.3]
+   gcd 280..1245 took 19.292072  ** HIT **
+CanZass took 0.004219, total degree 2865, small degree 486
+588 486 p548c...
+== s=588 done in 31.0 s (966 degrees) ==
+== s=635 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.717679
+Current q 23
+   [schedule G 2103 degrees: gcd 19.8 s, 9.40 ms/degree]
+Interval 280..1245:
+   squares/products took 9.1 (wct 9.1), per term 0.009 (wct 0.009)
+   [components cumulative: sq 3.7  horner 0.0  mul 5.2]
+   gcd 280..1245 took 20.226208  ** HIT **
+CanZass took 0.001346, total degree 1532, small degree 400
+635 400 p1940...
+== s=635 done in 31.8 s (966 degrees) ==
+== s=728 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.741701
+Current q 23
+   [schedule G 2124 degrees: gcd 20.0 s, 9.40 ms/degree]
+Interval 280..1245:
+   squares/products took 9.2 (wct 9.2), per term 0.009 (wct 0.009)
+   [components cumulative: sq 3.7  horner 0.0  mul 5.3]
+   gcd 280..1245 took 19.232528  ** HIT **
+CanZass took 0.000783, total degree 975, small degree 975
+728 975 pad31...
+== s=728 done in 30.9 s (966 degrees) ==
+== s=843 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.705165
+Current q 23
+   [schedule G 2086 degrees: gcd 19.7 s, 9.43 ms/degree]
+Interval 280..1245:
+   squares/products took 9.1 (wct 9.1), per term 0.009 (wct 0.009)
+   [components cumulative: sq 3.7  horner 0.0  mul 5.3]
+   gcd 280..1245 took 18.658969
+Current q 50
+   [schedule G 2040 degrees: gcd 19.3 s, 9.44 ms/degree]
+Interval 1246..3345:
+   squares/products took 20.0 (wct 20.0), per term 0.010 (wct 0.010)
+   [components cumulative: sq 11.8  horner 0.1  mul 16.9]
+   gcd 1246..3345 took 20.127453
+Current q 83
+   [schedule G 2071 degrees: gcd 19.6 s, 9.47 ms/degree]
+Interval 3346..6831:
+   squares/products took 33.1 (wct 33.1), per term 0.010 (wct 0.010)
+   [components cumulative: sq 25.3  horner 0.3  mul 36.1]
+   gcd 3346..6831 took 19.053243
+Current q 120
+   [schedule G 2044 degrees: gcd 19.4 s, 9.48 ms/degree]
+Interval 6832..11871:
+   squares/products took 47.4 (wct 47.4), per term 0.009 (wct 0.009)
+   [components cumulative: sq 44.6  horner 0.5  mul 63.6]
+   gcd 6832..11871 took 18.696909  ** HIT **
+CanZass took 0.638531, total degree 15866, small degree 7139
+843 7139 pbd09...
+== s=843 done in 189.5 s (11592 degrees) ==
+error checking: 365 blocks and 56 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 8 gcd(s) certified, 0 not certified
+done: 5 found, 0 u
+Notice: Using k=55 from out55.survivors.txt
+Notice: Remaining survivors set is empty.

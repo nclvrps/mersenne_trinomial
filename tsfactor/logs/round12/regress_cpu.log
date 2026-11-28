@@ -1,0 +1,57 @@
+r=3217: 92 reference results (--no-ec)
+  noec      identical  
+  ec        identical  1256 blocks and 389 h-table chain windows verified
+  chain     identical  798 blocks and 387 h-table chain windows verified
+  chainold  identical  796 blocks and 384 h-table chain windows verified
+  ecw1      identical  774 blocks and 903 h-table chain windows verified
+  xgcd      identical  1218 blocks and 386 h-table chain windows verified
+  ntl       identical  928 blocks and 386 h-table chain windows verified
+  dup       identical  1265 blocks and 442 h-table chain windows verified
+  gpugcd    skipped (CPU build)
+  opt       identical  776 blocks and 273 h-table chain windows verified
+  linear    identical  809 blocks and 413 h-table chain windows verified
+  mt        identical  819 blocks and 389 h-table chain windows verified
+r=4423: 121 reference results (--no-ec)
+  noec      identical  
+  ec        identical  1684 blocks and 511 h-table chain windows verified
+  chain     identical  1205 blocks and 516 h-table chain windows verified
+  chainold  identical  1143 blocks and 501 h-table chain windows verified
+  ecw1      identical  1035 blocks and 1202 h-table chain windows verified
+  xgcd      identical  1873 blocks and 540 h-table chain windows verified
+  ntl       identical  1242 blocks and 486 h-table chain windows verified
+  dup       identical  1504 blocks and 534 h-table chain windows verified
+  gpugcd    skipped (CPU build)
+  opt       identical  1048 blocks and 364 h-table chain windows verified
+  linear    identical  1152 blocks and 556 h-table chain windows verified
+  mt        identical  1080 blocks and 498 h-table chain windows verified
+r=9689: 81 reference results (--no-ec)
+  noec      identical  
+  ec        identical  1393 blocks and 405 h-table chain windows verified
+  chain     identical  895 blocks and 367 h-table chain windows verified
+  chainold  identical  1020 blocks and 382 h-table chain windows verified
+  ecw1      identical  888 blocks and 1008 h-table chain windows verified
+  xgcd      identical  1738 blocks and 451 h-table chain windows verified
+  ntl       identical  1280 blocks and 372 h-table chain windows verified
+  dup       identical  1618 blocks and 415 h-table chain windows verified
+  gpugcd    skipped (CPU build)
+  opt       identical  880 blocks and 280 h-table chain windows verified
+  linear    identical  958 blocks and 414 h-table chain windows verified
+  mt        identical  890 blocks and 366 h-table chain windows verified
+TSFACTOR_ARGS: options taken from the environment, results identical
+  --ec-fault h:40      injected, caught (EC FAIL [h-table chain]), results identical
+  --ec-fault hmid:25   injected, caught (EC FAIL [h-table chain]), results identical
+  --ec-fault t:60      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault red:33    injected, caught (EC FAIL [reduction mod T]), results identical
+  --ec-fault a:17      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault c:21      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault init:2    injected, caught (EC FAIL [h-table initialisation]), results identical
+  --ec-fault idle:4    injected, caught (EC FAIL [idle h-table]), results identical
+  --ec-fault xferh:2   injected, caught (re-read), results identical
+  --ec-fault xfera:5   injected, caught (re-read), results identical
+  --ec-fault snap:2    injected into state that was never read again: harmless
+  the same kind of flip with --no-ec (4 runs): 0 gave wrong results, silently
+  persistent fault: exit status 3, no wrong line written
+interrupt/resume: stopped 3 times, 1 mid-interval resume(s) from checkpoint, results identical, no checkpoint file left behind
+fault after a resume: detected, results identical
+
+ts_regress: all PASS

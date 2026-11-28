@@ -92,9 +92,9 @@ main (int argc, char *argv[])
       k = 0;
       if (scanf ("%lu", &k) != 1 || k == r)
         {
-          if (scanf ("%s", str) != 1 || (strcmp (str, "primitive") != 0 &&
+          if (scanf ("%11s", str) != 1 || (strcmp (str, "primitive") != 0 &&
                                          strcmp (str, "irreducible") != 0 &&
-                                         strcmp (str, "u") != 0))
+                                         strncmp (str, "u", 1) != 0))
             {
               fprintf (stderr, "Error while reading k and/or primitive\n");
               exit (1);

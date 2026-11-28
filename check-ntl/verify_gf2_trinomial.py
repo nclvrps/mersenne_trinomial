@@ -29,6 +29,7 @@ A handful of lines instead have exactly this reduced format (any fields
 after the second are ignored):
 
     s u
+    s uD          (tsfactor since round 12: no factor of degree <= D)
     s irreducible
     s primitive
 
@@ -294,14 +295,15 @@ def process_file(r, path, progress_every=0):
 
             parts = line.split()
 
-            if len(parts) >= 2 and parts[1] in ("u", "irreducible", "primitive"):
+            if len(parts) >= 2 and (parts[1] in ("u", "irreducible", "primitive")
+                                    or (parts[1][:1] == "u" and parts[1][1:].isdigit())):
                 skipped += 1
                 continue
 
             if len(parts) < 3:
                 sys.exit(
                     f"ERROR: line {lineno}: expected 'S D MASK' (or 'S u' / "
-                    f"'S irreducible' / 'S primitive'), got: {line!r}"
+                    f"'S uD' / 'S irreducible' / 'S primitive'), got: {line!r}"
                 )
 
             s_str, d_str, mask_str = parts[0], parts[1], parts[2]

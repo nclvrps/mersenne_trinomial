@@ -1,0 +1,174 @@
+$ python3 ./mersenne_trinomial.py --range 0-1000
+Notice: Using k=55 from out55.survivors.txt
+Notice: CPU stage program: tsfactor_cpu (--cpu-program factor_ec for the old one)
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage0.ec.log
+3 survivors from /dev/stdin
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage1.ec.log
+3 survivors from /dev/stdin
+tuning: m=16 (t_sq 4.249 ms per slot, t_mul 1031.0 ms) (3.7 s)
+tuning: m=16 (t_sq 3.978 ms per slot, t_mul 1036.4 ms) (3.7 s)
+memory: h-table 276 MB, scratch 227 MB, snapshots 260 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=16 gcd-threads=1 pend-max=1
+memory: h-table 276 MB, scratch 227 MB, snapshots 260 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=16 gcd-threads=1 pend-max=1
+   ### squares/products took 30.5
+   ### squares/products took 64.5
+   ### squares/products took 27.5
+   ### squares/products took 33.0
+   ### squares/products took 29.6
+error checking: 42 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage1.ec.log
+3 survivors from /dev/stdin
+3 already completed in cpustage1.results.txt
+   ### squares/products took 12.2
+tuning: m=17 (t_sq 3.540 ms per slot, t_mul 1020.2 ms) (3.5 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 28.5
+error checking: 27 blocks and 7 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage0.ec.log
+3 survivors from /dev/stdin
+3 already completed in cpustage0.results.txt
+tuning: m=17 (t_sq 3.409 ms per slot, t_mul 1011.3 ms) (3.4 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 34.5
+   ### squares/products took 34.1
+   ### squares/products took 28.7
+   ### squares/products took 34.4
+   ### gcd took 39.228141
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 2 found, 1 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage1.ec.log
+3 survivors from /dev/stdin
+6 already completed in cpustage1.results.txt
+   ### squares/products took 34.7
+tuning: m=16 (t_sq 3.882 ms per slot, t_mul 969.6 ms) (3.3 s)
+memory: h-table 276 MB, scratch 227 MB, snapshots 260 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=16 gcd-threads=1 pend-max=1
+   ### squares/products took 28.2
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage0.ec.log
+3 survivors from /dev/stdin
+6 already completed in cpustage0.results.txt
+tuning: m=17 (t_sq 3.332 ms per slot, t_mul 973.8 ms) (3.3 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 28.8
+   ### squares/products took 29.6
+   ### gcd took 39.545454
+   ### squares/products took 28.9
+   ### squares/products took 29.0
+   ### squares/products took 28.4
+   ### gcd took 39.053533
+error checking: 42 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 2 found, 1 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage1.ec.log
+3 survivors from /dev/stdin
+9 already completed in cpustage1.results.txt
+tuning: m=17 (t_sq 3.480 ms per slot, t_mul 989.9 ms) (3.3 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 27.7
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 2 found, 1 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage0.ec.log
+3 survivors from /dev/stdin
+9 already completed in cpustage0.results.txt
+tuning: m=17 (t_sq 3.399 ms per slot, t_mul 1007.1 ms) (3.3 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 29.0
+   ### squares/products took 30.0
+   ### squares/products took 30.1
+   ### squares/products took 28.6
+   ### gcd took 39.810743
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 2 found, 1 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage1.ec.log
+3 survivors from /dev/stdin
+12 already completed in cpustage1.results.txt
+   ### squares/products took 29.3
+tuning: m=15 (t_sq 4.549 ms per slot, t_mul 1028.8 ms) (3.5 s)
+memory: h-table 260 MB, scratch 227 MB, snapshots 244 MB each (up to 8, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=15 gcd-threads=1 pend-max=1
+block size 14 instead of 15 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=15: at 280)
+   ### squares/products took 28.6
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage0.ec.log
+3 survivors from /dev/stdin
+12 already completed in cpustage0.results.txt
+tuning: m=17 (t_sq 3.385 ms per slot, t_mul 987.4 ms) (3.4 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 29.7
+   ### squares/products took 29.8
+   ### gcd took 40.935219
+   ### squares/products took 30.8
+   ### squares/products took 28.9
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 2 found, 1 u
+   ### squares/products took 28.2
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+Notice: All requested processing is complete.

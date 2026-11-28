@@ -1,0 +1,20 @@
+$ cd tsfactor/factor_ec
+
+$ make
+g++ -O4 -march=native -fomit-frame-pointer -funroll-loops -fopenmp -DHAVE_CONFIG_H -I.     -Wall -W -MT factor_ec.o -MD -MP -c -o factor_ec.o factor_ec.cpp
+g++ -O4 -march=native -fomit-frame-pointer -funroll-loops -fopenmp -Wall -W -o factor_ec factor_ec.o halfgcd.o -lntl -lgf2x -lgmp
+
+
+$ ./factor_ec; echo $?
+1
+
+$ ./factor_ec --help; echo $?
+0
+
+$ ./factor_ec -h; echo $?
+0
+
+$ ./factor_ec -?; echo $?
+0
+
+all gave help output as expected

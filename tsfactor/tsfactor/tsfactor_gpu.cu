@@ -13,7 +13,8 @@ Some code may have been inspired by:
   NTL library
 */
 
-// tsfactor.cu
+// tsfactor_gpu.cu  (the GPU build, tsfactor_gpu; called tsfactor.cu and
+// tsfactor before round 12)
 // Synthesis of gf2x/apps/factor.cpp (Brent/Gaudry/Thome/Zimmermann,
 // GPL) and trinomial_scan.cu: finds the smallest-degree irreducible
 // factor of x^r + x^s + 1 over GF(2) for each survivor s read from a
@@ -39,7 +40,8 @@ Some code may have been inspired by:
 //
 // Output lines (results file and stdout), matching factor.cpp:
 //     s d p<hex>     least-degree factor, numerically least mask
-//     s u            gave up (-z tripped, or --maxd exceeded)
+//     s uD           gave up (-z tripped, or --maxd reached) with no
+//                    factor of degree <= D (round 12; "s u" before)
 //     s primitive    no factor to the Swan bound => irreducible =>
 //                    primitive for Mersenne-exponent r  (loudly)
 //     s rA-B         pathological: factor with degree in [A,B],
@@ -50,14 +52,16 @@ Some code may have been inspired by:
 // the GPU selftest suites and --bench.  Everything else (scan driver,
 // checkpoints, schedule, gcd pool, error-checking recovery, command line)
 // is in ts_core.h, shared with the CPU build tsfactor_cpu (ts_cpu.h).
+// Round 12: the squaring kernels are in the top-level
+// include/gf2_trin_sqr.cuh, shared with irred_gpu.
 //
-// Build:   make tsfactor          (CUDA; NTL auto-detected, required
+// Build:   make tsfactor_gpu      (CUDA; NTL auto-detected, required
 //                                  for production r)
-//          make emul-tsfactor     (CPU emulation of the kernels)
+//          make emul              (CPU emulation of the kernels)
 //          make tsfactor_cpu      (no GPU at all: the CPU backend)
-// Test:    ./tsfactor --selftest
-// Bench:   ./tsfactor --bench <r> [s]
-// Run:     ./tsfactor <r> <survivors.txt> --skip 55 [options]
+// Test:    ./tsfactor_gpu --selftest
+// Bench:   ./tsfactor_gpu --bench <r> [s]
+// Run:     ./tsfactor_gpu <r> <survivors.txt> --skip 55 [options]
 //
 // Error checking (ON by default; --no-ec disables): every block is
 // verified on the fly -- the h-table by a Frobenius-linear Gerbicz
@@ -71,6 +75,7 @@ Some code may have been inspired by:
 // algorithmic structure from gf2x/apps/factor.cpp (GPL).
 
 #include "gf2_trinomial_cuda.h"
+#include "gf2_trin_sqr.cuh"     // include/: the squaring kernels (round 12)
 #include "gf2_gcd.h"
 #include "gf2_ec.h"
 #include "ts_core.h"
@@ -146,65 +151,8 @@ __global__ void k_mulx_xor(u64 *dst, const u64 *src, size_t nw,
     }
 }
 
-// out = in^2 mod (x^r + x^s + 1), fused spread + two fold passes.
-// Derivation (tsfactor_handoff.md / verified vs the 3-kernel path):
-// with SP the virtual bit-spread of `in` (SP[2i] = in[i]) of length
-// 2r-1, and V(pos,lo,hi) the 64-bit window of SP at [pos,pos+64)
-// clipped to SP-indices [lo,hi):
-//   out_word(w) = V(b,      0,    r   )
-//               ^ V(b+r,    r,    2r-1)
-//               ^ V(b+r-s,  r,    2r-s)
-//               ^ V(b+2r-s, 2r-s, 2r-1)
-//               ^ V(b+2r-2s,2r-s, 2r-1),   b = 64w.
-// Requires only 1 <= s <= (r-1)/2 (no parity constraint).
-__device__ __forceinline__ u64 ts_spread32(u32 v) {
-    u64 x = v;
-    x = (x | (x << 16)) & 0x0000FFFF0000FFFFULL;
-    x = (x | (x << 8))  & 0x00FF00FF00FF00FFULL;
-    x = (x | (x << 4))  & 0x0F0F0F0F0F0F0F0FULL;
-    x = (x | (x << 2))  & 0x3333333333333333ULL;
-    x = (x | (x << 1))  & 0x5555555555555555ULL;
-    return x;
-}
-__device__ __forceinline__ u64 ts_in32(const u64 *in, size_t nw, u64 q) {
-    // 32-bit window of `in` at bit q (bits beyond the array are 0)
-    size_t w0 = (size_t)(q >> 6);
-    unsigned sh = (unsigned)(q & 63);
-    u64 a = (w0 < nw) ? in[w0] : 0;
-    u64 b = (w0 + 1 < nw) ? in[w0 + 1] : 0;
-    u64 v = sh ? ((a >> sh) | (b << (64 - sh))) : a;
-    return v & 0xFFFFFFFFULL;
-}
-__device__ __forceinline__ u64 ts_vspread(const u64 *in, size_t nw,
-                                          u64 pos, u64 lo, u64 hi) {
-    // window of the virtual spread at [pos, pos+64), clipped to [lo,hi)
-    u64 v;
-    if ((pos & 1) == 0)
-        v = ts_spread32(( u32)ts_in32(in, nw, pos >> 1));
-    else
-        v = ts_spread32((u32)ts_in32(in, nw, (pos + 1) >> 1)) << 1;
-    u64 lc = (lo > pos) ? lo - pos : 0;
-    u64 hc = (hi > pos) ? hi - pos : 0;
-    if (lc >= 64 || hc == 0) return 0;
-    if (hc > 64) hc = 64;
-    u64 msk = (hc >= 64 ? ~0ULL : ((1ULL << hc) - 1));
-    if (lc) msk &= ~((1ULL << lc) - 1);
-    return v & msk;
-}
-__global__ void k_square_fused(const u64 *in, u64 *out, size_t nw,
-                               u64 r, u64 s) {
-    size_t w = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
-    size_t stride = (size_t)gridDim.x * blockDim.x;
-    for (; w < nw; w += stride) {
-        u64 b = (u64)w << 6;
-        u64 v = ts_vspread(in, nw, b,               0,         r);
-        v ^= ts_vspread(in, nw, b + r,              r,         2*r - 1);
-        v ^= ts_vspread(in, nw, b + r - s,          r,         2*r - s);
-        v ^= ts_vspread(in, nw, b + 2*r - s,        2*r - s,   2*r - 1);
-        v ^= ts_vspread(in, nw, b + 2*(r - s),      2*r - s,   2*r - 1);
-        out[w] = v;
-    }
-}
+// out = in^2 mod (x^r + x^s + 1): include/gf2_trin_sqr.cuh (round 12; the
+// round-4 fused kernel is trsq_fused there, next to the faster wide ones).
 
 __global__ void k_xor_buf(u64 *dst, const u64 *src, size_t n) {
     size_t w = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
@@ -240,7 +188,15 @@ struct TsGPU : TsDev {
     u64 *dS0 = nullptr;        // nw2 scratch
     u64 *dS1 = nullptr;        // nw2 scratch
     u64 *dFA = nullptr, *dFB = nullptr;
-    bool legacy_sq = false;    // force 3-kernel squaring path
+    // Squaring (round 12): a kernel of gf2_trin_sqr.cuh (TRSQ_FUSED, _K2,
+    // _K4, _K8) or SQ_LEGACY, the original spread + two fold passes.  A run
+    // times the kernels at start (pick_sq_kernel); the selftest sets sqk.
+    enum { SQ_LEGACY = TRSQ_NKERN, SQ_NPATH };
+    int sqk = TRSQ_K2;
+    int sq_pin = -1;           // --sq-kernel: no timing
+    bool sq_auto = false;      // time the kernels in init() (ts_main's device)
+    double sq_ms[SQ_NPATH] = {0, 0, 0, 0, 0};
+    TrsqParams TP;
 
     // ---- error checking (gf2_ec.h) ----
     u64 *ecD = nullptr;        // window accumulator: XOR of the digests S_z
@@ -258,6 +214,17 @@ struct TsGPU : TsDev {
 
     const char *kind() const override { return "GPU"; }
     void sync() override { CUCHK(cudaDeviceSynchronize()); }
+    static const char *sq_name(int k) {
+        return k == SQ_LEGACY ? "legacy" : trsq_names[k];
+    }
+    // A residue buffer: the wide kernels read up to TRSQ_PAD words past the
+    // end of their input (contents irrelevant; zeroed here anyway).  Inside
+    // an h-table the next slot plays that part, so a table needs the pad
+    // only once, at its end.
+    static void dalloc(u64 **p, size_t words) {
+        CUCHK(cudaMalloc(p, (words + TRSQ_PAD) * sizeof(u64)));
+        CUCHK(cudaMemset(*p, 0, (words + TRSQ_PAD) * sizeof(u64)));
+    }
 
     void init(u64 r_) override {
         r = r_;
@@ -269,13 +236,58 @@ struct TsGPU : TsDev {
         fftm = 1;
         while (((size_t)1 << fftm) < 2 * ca - 1) fftm++;
         F.init(fftm, Bb);
-        CUCHK(cudaMalloc(&dA, nw * sizeof(u64)));
-        CUCHK(cudaMalloc(&dC, (nw + 1) * sizeof(u64)));
-        CUCHK(cudaMalloc(&dTmp, nw * sizeof(u64)));
+        dalloc(&dA, nw);
+        dalloc(&dC, nw + 1);
+        dalloc(&dTmp, nw);
         CUCHK(cudaMalloc(&dS0, nw2 * sizeof(u64)));
         CUCHK(cudaMalloc(&dS1, nw2 * sizeof(u64)));
         CUCHK(cudaMalloc(&dFA, F.n * sizeof(u64)));
         CUCHK(cudaMalloc(&dFB, F.n * sizeof(u64)));
+        s = 1;
+        TP = trsq_params(r, s);
+        if (sq_auto) pick_sq_kernel();
+    }
+    // the squaring path for this run: --sq-kernel, or the fastest kernel
+    // at this r (timed at s = r/4, the middle of the survivors' range; the
+    // ranking hardly depends on s)
+    void pick_sq_kernel() {
+        if (sq_pin >= 0) {
+            sqk = sq_pin;
+            fprintf(stderr, "GPU squaring kernel: %s (--sq-kernel)\n",
+                    sq_name(sqk));
+            return;
+        }
+        const u64 s_sv = s;
+        set_s((r / 4) | 1);
+        std::vector<u64> a = st_res(r);
+        CUCHK(cudaMemcpy(dA, a.data(), nw * 8, cudaMemcpyHostToDevice));
+        int best = -1;
+        for (int k = 0; k < TRSQ_NKERN; k++) {
+            sqk = k;
+            square_slot(dA, dTmp);                // warm-up
+            sync();
+            int reps = 0;
+            double t0 = trin_now_s(), dt = 0;
+            do {
+                square_slot(dA, dTmp);
+                reps++;
+                if (reps % 8 == 0 || reps < 8) { sync(); dt = trin_now_s() - t0; }
+            } while (dt < 0.05 && reps < 200);
+            sync();
+            sq_ms[k] = 1e3 * (trin_now_s() - t0) / reps;
+            if (best < 0 || sq_ms[k] < sq_ms[best]) best = k;
+        }
+        sqk = best;
+        set_s(s_sv);
+        char others[128] = "";
+        for (int k = 0; k < TRSQ_NKERN; k++) {
+            if (k == best) continue;
+            size_t L = strlen(others);
+            snprintf(others + L, sizeof others - L, "%s%s %.3f",
+                     L ? ", " : "", sq_name(k), sq_ms[k]);
+        }
+        fprintf(stderr, "GPU squaring kernel: %s %.3f ms (%s; --sq-kernel "
+                "to choose)\n", sq_name(best), sq_ms[best], others);
     }
     void set_m(int m_) override {
         if (m_ < 2 || m_ > 64) { fprintf(stderr, "need 2 <= m <= 64\n"); exit(1); }
@@ -286,11 +298,11 @@ struct TsGPU : TsDev {
         m = m_;
         hcur = 0;
         nwc = bits_to_words(r + (u64)m - 1);
-        CUCHK(cudaMalloc(&dH[0], (size_t)m * nw * sizeof(u64)));
-        CUCHK(cudaMalloc(&dH[1], (size_t)m * nw * sizeof(u64)));
+        dalloc(&dH[0], (size_t)m * nw);
+        dalloc(&dH[1], (size_t)m * nw);
     }
     void need_hold() override {
-        if (!dHold) CUCHK(cudaMalloc(&dHold, (size_t)m * nw * sizeof(u64)));
+        if (!dHold) dalloc(&dHold, (size_t)m * nw);
     }
     void set_s(u64 s_) override {
         if (!(s_ >= 1 && 2 * s_ < r)) {
@@ -298,6 +310,7 @@ struct TsGPU : TsDev {
             exit(1);
         }
         s = s_;
+        TP = trsq_params(r, s);
     }
     void fini() override {
         for (int i = 0; i < 2; i++) if (dH[i]) cudaFree(dH[i]);
@@ -322,9 +335,9 @@ struct TsGPU : TsDev {
     // dst <- src^2 mod T (src != dst, both nw words, bits >= r zero)
     void square_slot(const u64 *src, u64 *dst) {
         int blocks, threads;
-        if (!legacy_sq) {
-            CudaFFT::launch_dims(nw, blocks, threads);
-            k_square_fused<<<blocks, threads>>>(src, dst, nw, r, s);
+        if (sqk != SQ_LEGACY) {
+            trsq_square(sqk, reinterpret_cast<const trsq_u64 *>(src),
+                        reinterpret_cast<trsq_u64 *>(dst), TP);
         } else {
             CudaFFT::launch_dims(nw2, blocks, threads);
             k_spread_square<<<blocks, threads>>>(src, dS0, nw2);
@@ -397,11 +410,11 @@ struct TsGPU : TsDev {
     void ec_setup(bool on) override {
         ec_on = on;
         if (!on || ecD) return;
-        CUCHK(cudaMalloc(&ecD, nw * sizeof(u64)));
-        CUCHK(cudaMalloc(&ecS0, nw * sizeof(u64)));
-        CUCHK(cudaMalloc(&ecX, nw * sizeof(u64)));
-        CUCHK(cudaMalloc(&ecY, nw * sizeof(u64)));
-        CUCHK(cudaMalloc(&ecZ, nw * sizeof(u64)));
+        dalloc(&ecD, nw);
+        dalloc(&ecS0, nw);
+        dalloc(&ecX, nw);
+        dalloc(&ecY, nw);
+        dalloc(&ecZ, nw);
         CUCHK(cudaMalloc(&ecPart,
                          (size_t)3 * EC_NBLK_MAX * EC_NF * sizeof(u64)));
         CUCHK(cudaMalloc(&ecOut, ECO_WORDS * sizeof(u64)));
@@ -820,7 +833,11 @@ static std::unique_ptr<TsDev> make_gpu_dev(u64 r, int m, int variant) {
     std::unique_ptr<TsGPU> G(new TsGPU());
     G->init(r);
     G->set_m(m);
-    G->legacy_sq = (variant == 1);
+    // variant 0: the default kernel (k2); 1: the legacy 3-kernel path (the
+    // shared suites' "alternate squaring"); 2, 3, 4: fused, k4, k8
+    static const int vk[5] = {TRSQ_K2, TsGPU::SQ_LEGACY, TRSQ_FUSED, TRSQ_K4,
+                              TRSQ_K8};
+    G->sqk = vk[(variant >= 0 && variant < 5) ? variant : 0];
     return std::unique_ptr<TsDev>(G.release());
 }
 static std::unique_ptr<TsDev> make_cpu_dev(u64 r, int m, int variant) {
@@ -847,47 +864,72 @@ static void gpu_hook_free(GpuMulHook *h) {
 
 static int gpu_kernel_suites() {
     int bad = 0;
-    // (1) squaring: fused vs legacy vs host, many (r, s) incl. edges
+    // (1) squaring: every path (the four kernels of gf2_trin_sqr.cuh and
+    //     the legacy 3-kernel one) against the host, at the bounds of the
+    //     kernels' masks (s, 2s near word and thread boundaries), each input
+    //     once with zeros and once with garbage in the words after it (the
+    //     wide kernels read them; the result must not depend on them)
     {
         bool ok = true;
+        long ncase = 0;
         struct RS { u64 r, s; };
         std::vector<RS> cases;
-        u64 rs[] = {4423, 4159, 4097, 4229, 9689};
+        u64 rs[] = {129, 257, 263, 383, 1279, 4097, 4159, 4229, 4423, 9689};
         for (u64 rr : rs) {
-            u64 svals[] = {1, 2, 3, 63, 64, 65, 2 * 64 + 1, rr / 3,
-                           (rr - 1) / 2 - 1, (rr - 1) / 2};
+            u64 h = (rr - 1) / 2;
+            u64 svals[] = {1, 2, 3, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255,
+                           256, 257, 511, 512, 513, h, h - 1, h - 31, h - 32,
+                           h - 63, h - 64, h - 65, rr / 3, rr / 4 + 1};
             for (u64 sv : svals)
                 if (sv >= 1 && 2 * sv < rr) cases.push_back({rr, sv});
         }
+        u64 gst = 0x9e3779b97f4a7c15ULL;
+        auto garbage = [&]() {
+            gst ^= gst << 13; gst ^= gst >> 7; gst ^= gst << 17;
+            return gst;
+        };
         for (auto &cs : cases) {
             TsGPU G;
             G.init(cs.r);
             G.set_m(2);
             G.set_s(cs.s);
             for (int t = 0; t < 3 && ok; t++) {
-                std::vector<u64> a = st_res(cs.r), gl(G.nw), gf(G.nw), hr = a;
-                CUCHK(cudaMemcpy(G.dA, a.data(), G.nw * 8,
-                                 cudaMemcpyHostToDevice));
-                G.legacy_sq = true;
-                G.square_slot(G.dA, G.dTmp);
-                CUCHK(cudaMemcpy(gl.data(), G.dTmp, G.nw * 8,
-                                 cudaMemcpyDeviceToHost));
-                G.legacy_sq = false;
-                G.square_slot(G.dA, G.dTmp);
-                CUCHK(cudaMemcpy(gf.data(), G.dTmp, G.nw * 8,
-                                 cudaMemcpyDeviceToHost));
+                std::vector<u64> a = st_res(cs.r), hr = a, got(G.nw);
+                if (t == 0) {                     // all ones below r
+                    for (auto &w : a) w = ~0ULL;
+                    if (cs.r & 63) a.back() &= (1ULL << (cs.r & 63)) - 1;
+                    hr = a;
+                }
                 cpu_square_mod(hr, cs.r, cs.s);
-                if (gl != hr || gf != hr) {
-                    printf("  squaring mismatch r=%" PRIu64 " s=%" PRIu64
-                           " (legacy %s fused %s)\n", cs.r, cs.s,
-                           gl == hr ? "ok" : "BAD", gf == hr ? "ok" : "BAD");
-                    ok = false;
+                for (int pad = 0; pad < 2; pad++) {
+                    std::vector<u64> buf(a);
+                    buf.resize(G.nw + TRSQ_PAD, 0);
+                    if (pad)
+                        for (size_t i = G.nw; i < buf.size(); i++)
+                            buf[i] = garbage();
+                    CUCHK(cudaMemcpy(G.dA, buf.data(), buf.size() * 8,
+                                     cudaMemcpyHostToDevice));
+                    for (int k = 0; k < TsGPU::SQ_NPATH; k++) {
+                        G.sqk = k;
+                        CUCHK(cudaMemset(G.dTmp, 0xA5, G.nw * 8));
+                        G.square_slot(G.dA, G.dTmp);
+                        CUCHK(cudaMemcpy(got.data(), G.dTmp, G.nw * 8,
+                                         cudaMemcpyDeviceToHost));
+                        ncase++;
+                        if (got != hr) {
+                            printf("  squaring mismatch r=%" PRIu64 " s=%"
+                                   PRIu64 " input %d pad %s: %s\n", cs.r,
+                                   cs.s, t, pad ? "garbage" : "zero",
+                                   TsGPU::sq_name(k));
+                            ok = false;
+                        }
+                    }
                 }
             }
             G.fini();
         }
-        printf("squaring: fused vs legacy vs host (%zu cases)      %s\n",
-               cases.size(), ok ? "PASS" : "FAIL");
+        printf("squaring: 4 kernels + legacy vs host (%ld cases)  %s\n",
+               ncase, ok ? "PASS" : "FAIL");
         if (!ok) bad++;
     }
 
@@ -994,8 +1036,9 @@ static int cross_backend_suite() {
                         {9689, 129, 8, 5}, {9689, 4844, 5, 9},
                         {19937, 1, 4, 3}, {19937, 9967, 7, 11},
                         {3217, 67, 6, 4}, {3217, 1608, 9, 2}};
+    static const int kv[4] = {0, 2, 3, 4};    // k2, fused, k4, k8 in turn
     for (const C3 &c : cases) {
-        auto Gg = make_gpu_dev(c.r, c.m, 0);
+        auto Gg = make_gpu_dev(c.r, c.m, kv[ncase % 4]);
         auto Gc = make_cpu_dev(c.r, c.m, 0);
         TsDev *D[2] = {Gg.get(), Gc.get()};
         for (TsDev *d : D) {
@@ -1067,14 +1110,14 @@ static int cross_backend_suite() {
         ncase++;
         for (TsDev *d : D) d->fini();
     }
-    printf("CPU backend == GPU backend, step by step (%d cases) %s\n", ncase,
+    printf("CPU backend == GPU backend, step by step (%d cases, all kernels) %s\n", ncase,
            ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
 
 static int gpu_selftest(int gcd_threads) {
     int bad = 0;
-    printf("tsfactor selftest (%s, GPU build)\n", TS_ROUND_STR);
+    printf("tsfactor_gpu selftest (%s, GPU build)\n", TS_ROUND_STR);
     printf("GCD backend: %s\n", gcd_backend());
     bad += gpu_kernel_suites();
     bad += cpu_kernel_suites();
@@ -1209,12 +1252,27 @@ static int gpu_bench(u64 r, u64 s) {
         printf("  %-28s %10.3f ms\n", nm, dt * 1e3);
         return dt;
     };
-    G.legacy_sq = true;
-    double t_leg = timeit("squaring (legacy 3-kernel)", 10,
-                          [&] { G.square_slot(G.dA, G.dTmp); });
-    G.legacy_sq = false;
-    double t_fus = timeit("squaring (fused)", 10,
-                          [&] { G.square_slot(G.dA, G.dTmp); });
+    double t_sq = 1e100;
+    for (int k = 0; k < TsGPU::SQ_NPATH; k++) {
+        char nm[64];
+        snprintf(nm, sizeof nm, "squaring (%s)", TsGPU::sq_name(k));
+        G.sqk = k;
+        double t = timeit(nm, 10, [&] { G.square_slot(G.dA, G.dTmp); });
+        if (t < t_sq) { t_sq = t; }
+    }
+    {   // the fastest for the rest of the bench
+        double tb = 1e100;
+        for (int k = 0; k < TRSQ_NKERN; k++) {
+            G.sqk = k;
+            CUCHK(cudaDeviceSynchronize());
+            double t0 = trin_now_s();
+            for (int i = 0; i < 10; i++) G.square_slot(G.dA, G.dTmp);
+            CUCHK(cudaDeviceSynchronize());
+            double t = trin_now_s() - t0;
+            if (t < tb) { tb = t; G.sq_pin = k; }
+        }
+        G.sqk = G.sq_pin;
+    }
     double t_hor = timeit("Horner (m=24)", 10, [&] { G.horner_C(); });
     double t_mul = timeit("modmul (FFT + reduce)", 4,
                           [&] { G.mul_A_by_C(); });
@@ -1235,7 +1293,6 @@ static int gpu_bench(u64 r, u64 s) {
         timeit("  fold reduce (2 passes)", 4, [&] {
             G.reduce_into(G.dTmp); });
     }
-    double t_sq = t_fus < t_leg ? t_fus : t_leg;
     // error-checking costs at full scale (m = 24 here; the h-table pass
     // and the chain check scale with m, the product folds do not)
     G.ec_setup(true);
@@ -1306,11 +1363,11 @@ static int gpu_bench(u64 r, u64 s) {
 
 struct GpuPlatform : TsPlatform {
     int device = -1;
-    bool legacy = false;
+    int sq_pin = -1;           // --sq-kernel (TsGPU::sqk value), -1: time them
     bool fft_pinned = false;
     FftCfg fft_pin = {true, GF2C_TAYLOR_LV_DEFAULT, GF2C_BFLY_LV_DEFAULT, 0};
 
-    const char *prog() const override { return "tsfactor"; }
+    const char *prog() const override { return "tsfactor_gpu"; }
     const char *build() const override { return "GPU build"; }
     std::string fingerprint() override {
         cudaDeviceProp p;
@@ -1318,11 +1375,11 @@ struct GpuPlatform : TsPlatform {
         char b[176];
         if (cudaGetDeviceProperties(&p, dev) == cudaSuccess) {
             p.name[sizeof p.name - 1] = '\0';
-            snprintf(b, sizeof b, "tsfactor %s on %.120s (sm_%d%d, %d SMs)",
+            snprintf(b, sizeof b, "tsfactor_gpu %s on %.116s (sm_%d%d, %d SMs)",
                      TS_ROUND_STR, p.name, p.major, p.minor,
                      p.multiProcessorCount);
         } else {
-            snprintf(b, sizeof b, "tsfactor %s on an unidentified GPU",
+            snprintf(b, sizeof b, "tsfactor_gpu %s on an unidentified GPU",
                      TS_ROUND_STR);
         }
         return b;
@@ -1336,7 +1393,16 @@ struct GpuPlatform : TsPlatform {
             return argv[++i];
         };
         if (a == "--device") { device = atoi(need("--device")); return true; }
-        if (a == "--legacy-sq") { legacy = true; return true; }
+        if (a == "--legacy-sq") { sq_pin = TsGPU::SQ_LEGACY; return true; }
+        if (a == "--sq-kernel") {
+            std::string v = need("--sq-kernel");
+            if (v == "auto") { sq_pin = -1; return true; }
+            for (int k = 0; k < TsGPU::SQ_NPATH; k++)
+                if (v == TsGPU::sq_name(k)) { sq_pin = k; return true; }
+            fprintf(stderr, "bad --sq-kernel %s (auto, fused, k2, k4, k8 or "
+                    "legacy)\n", v.c_str());
+            exit(1);
+        }
         if (a == "--fft") {
             std::string v = need("--fft");
             fft_pinned = true;
@@ -1363,12 +1429,16 @@ struct GpuPlatform : TsPlatform {
                "  --gpu-gcd-min-bits N   offload mults with an operand >= N\n"
                "  --fft legacy|TLV,BLV[,MAXCH]   pin the FFT configuration\n"
                "                  instead of timing it at start-up\n"
-               "  --legacy-sq     use the 3-kernel squaring path\n";
+               "  --sq-kernel auto|fused|k2|k4|k8|legacy   squaring kernel;\n"
+               "                  auto (default) times the four kernels at\n"
+               "                  start and takes the fastest; legacy is the\n"
+               "                  original 3-kernel path (= --legacy-sq)\n";
     }
     void start() override { if (device >= 0) cudaSetDevice(device); }
     TsDev *make_dev() override {
         TsGPU *g = new TsGPU();
-        g->legacy_sq = legacy;
+        g->sq_pin = sq_pin;
+        g->sq_auto = true;         // chosen in init(r), before the tuning
         return g;
     }
     void defaults(TsTune &T) override {

@@ -11,34 +11,41 @@ the Free Software Foundation, either version 3 of the License, or
 /* gf2_trin_sqr.cuh -- squaring modulo the trinomial x^r + x^s + 1 over
    GF(2) on a GPU, 1 <= s <= (r-1)/2, r odd.
 
-   Self-contained (no other project header); used by irred_gpu.cu and
-   written so that tsfactor.cu can include it too.  Compiles with nvcc, or
-   with g++ under the CUDA emulation (cuda_emul.h, -DTRSQ_EMUL).
+   Shared by irred_gpu.cu and tsfactor_gpu.cu (top-level include/).
+   Self-contained: no other project header.  Compiles with nvcc, or with g++
+   under the CUDA emulation (cuda_emul.h, -DTRSQ_EMUL).
 
    Polynomials: nw = ceil(r/64) words, canonical (bits >= r zero), followed
-   by TRSQ_PAD zero words that the kernels read but never write.
+   by at least TRSQ_PAD words of readable memory.  The wide kernels read up
+   to 5 words past the end, but what those words hold does not matter (see
+   below): irred zeroes them, tsfactor's h-table slots are followed by the
+   next slot.  Outputs: exactly nw words are written, canonical.
 
    The square of a is SQ = sum a_i x^(2i) (degree <= 2r-2).  Reducing
    x^k = x^(k-r) + x^(k-r+s) twice gives, for output bit t (0 <= t < r),
 
      out(t) = SQ[t] + SQ[t+r] + SQ[t+r-s]   [t >= s]
-                    + SQ[t+2r-s]            (non-zero only for t < s-1)
-                    + SQ[t+2r-2s]           [t >= s] (non-zero only for t < 2s-1)
+                    + SQ[t+2r-s]            [t < s]
+                    + SQ[t+2r-2s]           [s <= t < 2s]
 
-   where SQ[k] = 0 for k > 2r-2 (a has no bits >= r), so only two of the
-   bounds need a mask.  A 64-bit window of SQ at an offset c is the spread
-   of a 32-bit window of a at bit ceil(c/2), shifted up by one when c is
-   odd.  So one 64-bit window of a gives two output words of one term.
+   (the last two terms are zero outside those ranges anyway, since a has no
+   bits >= r; masking them keeps every output bit t < r a function of the
+   bits of a below r only, so the words past the end are never used).  A
+   64-bit window of SQ at an offset c is the spread of a 32-bit window of a
+   at bit ceil(c/2), shifted up by one when c is odd.  So one 64-bit window
+   of a gives two output words of one term.
 
    Kernels:
-     trsq_fused   tsfactor's k_square_fused (round 4), unchanged: one thread
-                  per output word, five clipped 32-bit windows (10 loads).
+     trsq_fused   tsfactor's original k_square_fused: one thread per output
+                  word, five clipped 32-bit windows (10 loads), no reads
+                  past the end.
      trsq_k2/4/8  one thread per K output words: per term one funnel-shifted
                   window of K/2 + 1 words, masks only where a bound falls.
                   About 2.5 loads per output word for K = 2, 2 for K = 4.
-   All produce identical results; irred_gpu times them at start and uses
-   the fastest (the first two terms read the input twice and the third
-   once more, so the floor is about 2.5 reads + 1 write of a polynomial). */
+   All produce identical results; irred_gpu and tsfactor_gpu time them at
+   start and use the fastest (--sq-kernel to choose).  On an RTX 2070 SUPER
+   (round 4/12): k2 0.133 ms, k4 0.137, k8 0.168, fused 0.240 at r =
+   136279841. */
 
 #ifndef GF2_TRIN_SQR_CUH
 #define GF2_TRIN_SQR_CUH
@@ -196,6 +203,7 @@ TRSQ_UNROLL
     }
 }
 
+/* the same, keeping only the output bits t >= lim */
 template <int K>
 TRSQ_D void trsq_term_ge(const trsq_u64 *TRSQ_RESTRICT a, size_t base,
                          const TrsqTerm &T, trsq_u64 b0, trsq_u64 lim,
@@ -209,6 +217,24 @@ TRSQ_UNROLL
         v[2 * q]     ^= (trsq_spread32(A[q]) << T.odd) & trsq_ge(t0, lim);
         v[2 * q + 1] ^= (trsq_spread32(A[q] >> 32) << T.odd) &
                         trsq_ge(t0 + 64, lim);
+    }
+}
+
+/* ... and only the output bits lo <= t < hi (the rare terms 3 and 4) */
+template <int K>
+TRSQ_D void trsq_term_rng(const trsq_u64 *TRSQ_RESTRICT a, size_t base,
+                          const TrsqTerm &T, trsq_u64 b0, trsq_u64 lo,
+                          trsq_u64 hi, trsq_u64 *v)
+{
+    trsq_u64 A[K / 2];
+    trsq_windows<K>(a, base + T.ow, T.sh, A);
+TRSQ_UNROLL
+    for (int q = 0; q < K / 2; q++) {
+        const trsq_u64 t0 = b0 + 128 * (trsq_u64)q;
+        v[2 * q]     ^= (trsq_spread32(A[q]) << T.odd) &
+                        trsq_ge(t0, lo) & ~trsq_ge(t0, hi);
+        v[2 * q + 1] ^= (trsq_spread32(A[q] >> 32) << T.odd) &
+                        trsq_ge(t0 + 64, lo) & ~trsq_ge(t0 + 64, hi);
     }
 }
 
@@ -229,10 +255,10 @@ TRSQ_UNROLL
         trsq_term<K>(a, base, P.t[1], v);           /* SQ[t+r] */
         if (b0 + 64 * K > s)                        /* SQ[t+r-s], t >= s */
             trsq_term_ge<K>(a, base, P.t[2], b0, s, v);
-        if (b0 < s)                                 /* SQ[t+2r-s] */
-            trsq_term<K>(a, base, P.t[3], v);
-        if (b0 < 2 * s && b0 + 64 * K > s)          /* SQ[t+2r-2s], t >= s */
-            trsq_term_ge<K>(a, base, P.t[4], b0, s, v);
+        if (b0 < s)                                 /* SQ[t+2r-s], t < s */
+            trsq_term_rng<K>(a, base, P.t[3], b0, 0, s, v);
+        if (b0 < 2 * s && b0 + 64 * K > s)          /* SQ[t+2r-2s], */
+            trsq_term_rng<K>(a, base, P.t[4], b0, s, 2 * s, v);   /* s <= t < 2s */
 TRSQ_UNROLL
         for (int i = 0; i < K; i++) {
             const size_t w = j * K + i;

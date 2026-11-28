@@ -1,14 +1,16 @@
 # tsfactor: the trinomial factor scan, in two builds of the same program
-#   tsfactor       CUDA (nvcc, CUDA 11+, sm_60+)
+#   tsfactor_gpu   CUDA (nvcc, CUDA 11+, sm_60+); called tsfactor before
+#                  round 12
 #   tsfactor_cpu   CPU only (g++), round 10
 # plus two CPU tools for the gcd engine (gcdbench, gcdstress) and a CPU
-# emulation of the CUDA build for testing without a GPU (emul-tsfactor).
+# emulation of the CUDA build for testing without a GPU (make emul:
+# build_emul/tsfactor_gpu).
 #
 #   make                everything this machine can build (the CUDA build
 #                       is skipped, with a note, when nvcc is not found)
 #   make cpu | cuda     one side
 #   make emultest       --selftest of the emulated CUDA build and of
-#                       tsfactor_cpu (no GPU needed; about 20 s)
+#                       tsfactor_cpu (no GPU needed; about a minute)
 #   make regress        ../tests/ts_regress.sh and ts_ckpt10.sh on
 #                       tsfactor_cpu (ORIG=/path/to/older/tsfactor to
 #                       compare against an older binary)
@@ -22,9 +24,13 @@ CXXFLAGS ?= -O2 -march=native -Wall -Wextra
 # Without them the code now compiles anyway via the slower portable
 # carry-less-multiply fallback.
 NVFLAGS  ?= -O3 -arch=native -Xcompiler -march=native
-INC       = -I. -Icommon
+# ../../include: headers shared with irred and coarse_sieve (round 12:
+# gf2_trin_sqr.cuh, the squaring kernels; cuda_emul.h, the CUDA emulation)
+SHARED    = ../../include
+INC       = -I. -Icommon -I$(SHARED)
 
-vpath %.h   . common
+vpath %.h   . common $(SHARED)
+vpath %.cuh $(SHARED)
 
 # NTL provides the subquadratic GCD backend and CanZass resolution --
 # REQUIRED for production; build or install NTL with the gf2x
@@ -78,7 +84,7 @@ endif
 endif
 
 CPU  = tsfactor_cpu gcdbench gcdstress
-CUDA = tsfactor
+CUDA = tsfactor_gpu
 HAVE_NVCC := $(shell command -v $(NVCC) >/dev/null 2>&1 && echo 1)
 
 all: cpu $(if $(HAVE_NVCC),cuda,nocuda)
@@ -93,13 +99,13 @@ ntl-diag:
 	  echo "OK: NTL links and runs" && /tmp/ntl_diag_bin && \
 	  rm -f /tmp/ntl_diag_bin || true
 
-tsfactor: tsfactor.cu ts_core.h ts_cpu.h gf2_trin_host.h gf2_trinomial_cuda.h gf2_cantor_cuda.h gf2_gcd.h gf2_gcd_ntl.cpp gf2_ec.h gf2_hgcd_base.h
+tsfactor_gpu: tsfactor_gpu.cu ts_core.h ts_cpu.h gf2_trin_host.h gf2_trinomial_cuda.h gf2_cantor_cuda.h gf2_gcd.h gf2_gcd_ntl.cpp gf2_ec.h gf2_hgcd_base.h gf2_trin_sqr.cuh
 	@echo "== $(NTLMSG) =="
 	@if [ "$(NTL_OK)" != "1" ] && [ "$(ALLOW_NO_NTL)" != "1" ]; then \
-	  echo "ERROR: tsfactor needs NTL for factor resolution (CanZass)."; \
-	  echo "  Kernel-testing-only override: make ALLOW_NO_NTL=1 tsfactor"; \
+	  echo "ERROR: tsfactor_gpu needs NTL for factor resolution (CanZass)."; \
+	  echo "  Kernel-testing-only override: make ALLOW_NO_NTL=1 tsfactor_gpu"; \
 	  exit 1; fi
-	$(NVCC) $(NVFLAGS) $(INC) $(NTLDEF) -o $@ tsfactor.cu $(NTLSRC) $(NTLLIB) -Xcompiler -pthread
+	$(NVCC) $(NVFLAGS) $(INC) $(NTLDEF) -o $@ tsfactor_gpu.cu $(NTLSRC) $(NTLLIB) -Xcompiler -pthread
 
 # tsfactor without a GPU (round 10): the same program with the CPU backend
 # (ts_cpu.h).  g++ only -- no CUDA.  -O3 for the squaring loops; OpenMP for
@@ -129,26 +135,30 @@ gcdstress: gcdstress.cpp gf2_gcd.h gf2_gcd_ntl.cpp gf2_ec.h gf2_hgcd_base.h gf2_
 # Useful for validating changes before spending GPU time.
 SEDLAUNCH = sed -E 's/([A-Za-z_][A-Za-z0-9_]*)<<<([^>]*)>>>/EMUL_LAUNCH(\1, \2)/g; s/__device__ __forceinline__/static inline/'
 
-emul-tsfactor:
+emul: build_emul/tsfactor_gpu
+emul-tsfactor: emul
+build_emul/tsfactor_gpu: tsfactor_gpu.cu ts_core.h ts_cpu.h gf2_trin_host.h gf2_trinomial_cuda.h gf2_cantor_cuda.h gf2_gcd.h gf2_gcd_ntl.cpp gf2_ec.h gf2_hgcd_base.h gf2_trin_sqr.cuh cuda_emul.h
 	@echo "== $(NTLMSG) =="
 	mkdir -p build_emul
-	for h in gf2_cantor_core.h gf2_cantor_engine.h cuda_emul.h gf2_gcd.h gf2_ec.h gf2_hgcd_base.h gf2_trin_host.h ts_core.h ts_cpu.h; do \
+	for h in gf2_cantor_core.h gf2_cantor_engine.h gf2_gcd.h gf2_ec.h gf2_hgcd_base.h gf2_trin_host.h ts_core.h ts_cpu.h; do \
 	  cp $$(ls common/$$h 2>/dev/null || ls $$h) build_emul/; done
+	cp $(SHARED)/cuda_emul.h $(SHARED)/gf2_trin_sqr.cuh build_emul/
 	$(SEDLAUNCH) $$(ls common/gf2_cantor_cuda.h 2>/dev/null || ls gf2_cantor_cuda.h) > build_emul/gf2_cantor_cuda.h
 	$(SEDLAUNCH) $$(ls common/gf2_trinomial_cuda.h 2>/dev/null || ls gf2_trinomial_cuda.h) > build_emul/gf2_trinomial_cuda.h
 	printf '#pragma once\n#include "cuda_emul.h"\n' > build_emul/cuda_runtime.h
-	$(SEDLAUNCH) tsfactor.cu > build_emul/tsfactor.cpp
+	$(SEDLAUNCH) tsfactor_gpu.cu > build_emul/tsfactor_gpu.cpp
 	@if [ "$(NTL_OK)" = "1" ]; then cp $$(ls common/gf2_gcd_ntl.cpp 2>/dev/null || ls gf2_gcd_ntl.cpp) build_emul/; fi
-	$(CXX) $(CXXFLAGS) -x c++ -Ibuild_emul $(NTLDEF) -pthread -o build_emul/tsfactor build_emul/tsfactor.cpp $(NTLSRC_EMUL) $(NTLLIB)
+	$(CXX) $(CXXFLAGS) -x c++ -DTRSQ_EMUL -Ibuild_emul $(NTLDEF) -pthread -o build_emul/tsfactor_gpu build_emul/tsfactor_gpu.cpp $(NTLSRC_EMUL) $(NTLLIB)
 
-emultest: emul-tsfactor tsfactor_cpu
-	./build_emul/tsfactor --selftest
+emultest: emul tsfactor_cpu
+	./build_emul/tsfactor_gpu --selftest
 	./tsfactor_cpu --selftest
 
 regress: tsfactor_cpu
 	cd ../tests && ./ts_regress.sh ../tsfactor/tsfactor_cpu $(ORIG)
 	cd ../tests && ./ts_ckpt10.sh ../tsfactor/tsfactor_cpu
+	cd ../tests && ./ts_lines.sh ../tsfactor/tsfactor_cpu
 
 clean:
-	rm -rf $(CPU) $(CUDA) build_emul
-.PHONY: all cpu cuda nocuda clean emultest regress ntl-diag emul-tsfactor
+	rm -rf $(CPU) $(CUDA) tsfactor build_emul
+.PHONY: all cpu cuda nocuda clean emultest regress ntl-diag emul emul-tsfactor

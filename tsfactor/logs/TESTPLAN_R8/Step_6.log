@@ -1,0 +1,85 @@
+$ mkdir /tmp/mt && cd /tmp/mt
+
+# symbolic links created for out55.survivors.txt mersenne_trinomial.py tsfactor_cpu tsfactor_gpu
+
+$ cat mersenne_trinomial.config
+instances: 2
+batchsize: 3
+
+
+# There are only 3 survivors between 500 and 700, so with batchsize=3 only a single process was started and only cpustage0.results.txt was created (along with results.txt and remnants.txt).
+
+$ python3 ./mersenne_trinomial.py --range 500-700
+Notice: Using k=55 from out55.survivors.txt
+Notice: CPU stage program: tsfactor_cpu (--cpu-program factor_ec for the old one)
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to cpustage0.ec.log
+3 survivors from /dev/stdin
+tuning: m=17 (t_sq 3.288 ms per slot, t_mul 963.6 ms) (3.4 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+   ### squares/products took 28.6
+   ### gcd took 36.914067
+   ### squares/products took 28.1
+   ### gcd took 36.606232
+   ### squares/products took 27.8
+error checking: 48 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 1 found, 2 u
+Notice: All requested processing is complete.
+
+$ cmp <(sort -t ' ' -k1,1n cpustage*.results.txt) <(sort -t ' ' -k1,1n remnants.txt results.txt)
+    [no output]
+
+
+
+# There are 30 survivors in 1-1000, so two tsfactor_cpu processes ran and the two cpustage*.results.txt file each had 15 lines
+
+$ python3 ./mersenne_trinomial.py --range 0-1000
+# the full log is in the file Step_6_tsfactor_cpu.log
+
+$ cmp <(sort -t ' ' -k1,1n cpustage*.results.txt) <(sort -t ' ' -k1,1n remnants.txt results.txt)
+    [no output]
+
+$ sort -t ' ' -k1,1n results.txt remnants.txt | diff - oracle
+< 266 u279
+---
+> 266 453 p2cf2...
+15,16c15,16
+< 588 u279
+< 635 u279
+---
+> 588 486 p548c...
+> 635 400 p1940...
+21c21
+< 728 u279
+---
+> 728 975 pad31...
+26c26
+< 843 u279
+---
+> 843 7139 pbd09...
+
+
+mkdir -p bin
+mv tsfactor_?pu bin
+
+# I modified mersenne_trinomial.py to use --gpu instead of the now confusing --tsfactor
+
+$ python3 ./mersenne_trinomial.py.NEW --range 0-1000 --path bin --gpu
+# the full log is in the file Step_6_tsfactor_gpu.log
+
+# Note for timing information in the full log file above:
+# this was run while mersenne_trinomial.py was running two tsfactor_cpu processes at the same time,
+# which imitates real production-run conditions
+
+$ cat remnants.results.txt
+266 453 p2cf2...
+588 486 p548c...
+635 400 p1940...
+728 975 pad31...
+843 7139 pbd09...

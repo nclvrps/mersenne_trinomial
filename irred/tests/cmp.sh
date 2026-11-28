@@ -7,11 +7,11 @@
 D=${1:-build}
 cd "$D" || exit 1
 fail=0; n=0
-BINS=("irred" "irred --isa avx2" "irred --isa generic" "irred --no-ec"
-      "irred --threads 2 --mt-min-words 1" "irred --threads 3 --mt-min-words 1"
-      "irred --nt" "irred --nt --isa avx2 --threads 3 --mt-min-words 1"
-      "irred_generic" "irred_asan" "irred_asan --isa generic"
-      "irred_asan --threads 2 --mt-min-words 1")
+BINS=("irred_cpu" "irred_cpu --isa avx2" "irred_cpu --isa generic" "irred_cpu --no-ec"
+      "irred_cpu --threads 2 --mt-min-words 1" "irred_cpu --threads 3 --mt-min-words 1"
+      "irred_cpu --nt" "irred_cpu --nt --isa avx2 --threads 3 --mt-min-words 1"
+      "irred_cpu_generic" "irred_cpu_asan" "irred_cpu_asan --isa generic"
+      "irred_cpu_asan --threads 2 --mt-min-words 1")
 check() {   # r s
   local r=$1 s=$2 want got b
   want=$(./ref $r $s | awk '{print $3}')
@@ -43,7 +43,7 @@ for r in 44497 132049; do
   for s in 8575 21034 12345 12346 $((r-12800)) $((r-12928)) 7000 33912 54454 60001; do
     [ $s -ge $r ] && continue
     a=$(echo "$r $s $((s+1))" | ./irred315 2>/dev/null | awk '/ LOG$/{print $3}')
-    b=$(./irred --no-ckpt $r $s | awk '/ LOG$/{print $3}')
+    b=$(./irred_cpu --no-ckpt $r $s | awk '/ LOG$/{print $3}')
     if [ "$a" = irreducible ]; then [ "$b" = irreducible ] || { echo "BAD $r $s 3.15=$a new=$b"; f2=$((f2+1)); }
     else [ "${a:0:1}${a:1}" = "${b:0:1}${b:9}" ] || { echo "BAD $r $s 3.15=$a new=$b"; f2=$((f2+1)); }; fi
   done

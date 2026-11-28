@@ -2,7 +2,7 @@
 # End-to-end at a mid-size r: 2 threads + error checking + checkpoints,
 # interrupted after 120 s and resumed; compared with a single-threaded run
 # without error checking.  About 12 minutes on a 2-core machine.
-B=$(readlink -f ${1:-build/irred}); R=${2:-6972593}; S=${3:-100001}
+B=$(readlink -f ${1:-build/irred_cpu}); R=${2:-6972593}; S=${3:-100001}
 W=$(mktemp -d /tmp/irred_e2e_XXXX); cd $W
 $B --threads 2 --ckpt-mins 0.5 --progress 1000000 $R $S > a1.out 2> a1.err & P=$!
 sleep 120; kill -INT $P; wait $P; echo "first part exit $? ($(grep -o 'after [0-9]*' a1.out))"

@@ -1,0 +1,13 @@
+$ build/irred_gpu --no-ckpt --progress 2000 --stop-after 10000 136279841 12338357
+This is irred (forked github.com/nclvrps/mersenne_trinomial/ version 0.24, 20261128, GPU build)
+GPU 0: NVIDIA GeForce RTX 2070 SUPER (sm_75, 40 SMs, 8191 MB)
+Testing x^136279841 + x^12338357 + 1
+GPU squaring kernel: k2 0.138 ms (fused 0.241, k4 0.139, k8 0.155)
+Checkpointing disabled
+Error checking: Gerbicz XOR chain, blocks of 729 squarings, windows of up to 729 blocks; map check passed
+iter 2000/136279841 (  0.00%)  0.111 ms/iter  ETA 4.20 h  residue 524cef6916ae5278  (verified to 0)
+iter 4000/136279841 (  0.00%)  0.11 ms/iter  ETA 4.16 h  residue d61458d6bb7b0384  (verified to 0)
+iter 6000/136279841 (  0.00%)  0.111 ms/iter  ETA 4.18 h  residue 48d654b6eef5b870  (verified to 0)
+iter 8000/136279841 (  0.01%)  0.11 ms/iter  ETA 4.15 h  residue c37bee576d83eac0  (verified to 0)
+iter 10000/136279841 (  0.01%)  0.11 ms/iter  ETA 4.18 h  residue 13636a0f50a7db2c  (verified to 0)
+Stopping after 10000/136279841 squarings (--stop-after): finishing the block and verifying before stopping

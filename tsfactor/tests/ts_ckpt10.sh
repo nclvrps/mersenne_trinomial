@@ -4,7 +4,7 @@
 #
 #   ./ts_ckpt10.sh TSFACTOR [OTHER_BUILD]
 #
-#   TSFACTOR     tsfactor or tsfactor_cpu (either build)
+#   TSFACTOR     tsfactor_gpu or tsfactor_cpu (either build)
 #   OTHER_BUILD  optional: the other build.  Then a checkpoint written by
 #                one is resumed by the other (the tuning fingerprint
 #                differs, so it must tune again; the state carries over).

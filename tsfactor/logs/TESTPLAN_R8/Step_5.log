@@ -1,0 +1,94 @@
+$ ./tsfactor_cpu 136279841 <(echo 588) --skip 55 --maxd 279 --out c588 -v
+tsfactor_cpu round 12 (CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to c588.ec.log
+1 survivors from /dev/fd/63
+tuning: m=17 (t_sq 3.233 ms per slot, t_mul 946.4 ms) (3.4 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=17 gcd-threads=1 pend-max=1
+== s=588 ==
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+Maximal degree checked reduced to 279
+Exponentiation took 4.685551
+Current q 16
+Interval 56..279:
+   squares/products took 28.6 (wct 28.6), per term 0.128 (wct 0.128)
+   gcd 56..279 took 36.789777
+588 u279
+== s=588 done in 70.3 s (224 degrees) ==
+error checking: 16 blocks and 3 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+
+
+$ cat c588.results.txt
+588 u279
+
+
+$ ./tsfactor_gpu 136279841 c588.results.txt --skip 55 --gpu-gcd \
+        --gcd-threads 1 --pend-max 1 -v -v --no-ckpt --out g588
+tsfactor_gpu round 12 (GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to g588.ec.log
+hint: with --gcd-threads 1, --pend-max 2 lets the scan run one interval
+ahead of the single GCD worker at no extra CPU cost
+1 survivors from c588.results.txt (1 known clear past --skip 55)
+GPU squaring kernel: k2 0.128 ms (fused 0.231, k4 0.131, k8 0.147; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.2 ms
+  fused tlv=2 blv=2 maxch=off           196.5 ms
+  fused tlv=2 blv=3 maxch=off           195.3 ms
+  fused tlv=2 blv=4 maxch=off           204.7 ms
+  fused tlv=3 blv=2 maxch=off           151.9 ms
+  fused tlv=3 blv=3 maxch=off           150.7 ms
+  fused tlv=3 blv=4 maxch=off           160.5 ms
+  fused tlv=4 blv=2 maxch=off           279.7 ms
+  fused tlv=4 blv=3 maxch=off           278.0 ms
+  fused tlv=4 blv=4 maxch=off           288.2 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.0 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table snapshot 682 MB each, up to 3 kept (--hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=55 m=42 gcd-threads=1 pend-max=1
+== s=588 ==
+(s=588 is known to have no factor of degree <= 279)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.620111
+Current q 20
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 280..1119:
+   squares/products took 7.9 (wct 7.9), per term 0.009 (wct 0.009)
+   [components cumulative: sq 3.2  horner 0.0  mul 4.6]
+   gcd 280..1119 took 19.427489  ** HIT **
+CanZass took 0.004114, total degree 2865, small degree 486
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227
+== s=588 done in 29.9 s (840 degrees) ==
+error checking: 20 blocks and 4 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
+
+
+$ cat g588.results.txt
+588 486 p548c...
+# matches oracle
+
+
+$ (cd ../../check-ntl && make)
+g++ -O2 -march=native -DHAVE_CONFIG_H -I.     -Wall -W -fopenmp  -o check-ntl check-ntl.c -lntl -lgf2x -lgmp
+check-ntl.c: In function ‘void check(long unsigned int, long unsigned int, long unsigned int, char*, int)’:
+check-ntl.c:34:15: warning: comparison of integer expressions of different signedness: ‘long int’ and ‘long unsigned int’ [-Wsign-compare]
+   34 |   if (deg (f) != k)
+      |       ~~~~~~~~^~~~
+
+
+$ ../../check-ntl/check-ntl 136279841 < c588.results.txt
+Read 1 trinomials (1 primitive or unknown)
+
+
+$ python3 ../../check-ntl/verify_gf2_trinomial.py 136279841 c588.results.txt
+   [no output]

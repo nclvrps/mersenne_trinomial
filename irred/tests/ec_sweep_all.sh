@@ -1,6 +1,6 @@
 #!/bin/bash
 # All the fault-injection sweeps quoted in docs/irred_handoff.md
-B=${1:-build/irred}
+B=${1:-build/irred_cpu}
 T=$(dirname "$0")
 rc=0
 $T/ec_sweep.sh $B 1279 500 sq 1279 || rc=1

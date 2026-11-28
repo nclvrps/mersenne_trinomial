@@ -1,0 +1,32 @@
+$ make gputest
+tests/gpu_test.sh build/irred_gpu build --sweep-step 29
+== selftest
+   This is irred (forked github.com/nclvrps/mersenne_trinomial/ version 0.24, 20261128, GPU build)
+   GPU 0: NVIDIA GeForce RTX 2070 SUPER (sm_75, 40 SMs, 8191 MB)
+   Backend: GPU (every squaring kernel is tested; the runs use k2)
+   selftest reference chain vs known results: ok
+   selftest GPU squaring kernels vs reference (4 kernels, 5168 cases): ok
+   selftest GPU == CPU, 300 squarings, 4 cases x 4 kernels: ok
+PASS: selftest
+== results against the naive reference (modulus x^r + x^min(s, r-s) + 1)
+PASS: 144 results equal the reference
+PASS: 107 comparisons with the CPU build agree
+== checkpoints passed between the CPU and GPU builds
+PASS: CPU checkpoint resumed by the GPU build, result irreducible
+PASS: GPU checkpoint resumed by the CPU build
+PASS: no files left
+PASS: s even: the CPU checkpoint is recognised and not used
+== fault sweeps (as tests/ec_sweep_all.sh, every 29-th fault)
+   r=1279 s=500 site=sq opts='': injected=45 detected=45 right=45 wrong=0 | unchecked: silently wrong=44, harmless=1
+   r=1279 s=418 site=sq opts='': injected=45 detected=45 right=45 wrong=0 | unchecked: silently wrong=45, harmless=0
+   r=1279 s=500 site=sq opts='--ec-block 8 --ec-window 4': injected=45 detected=45 right=45 wrong=0 | unchecked: silently wrong=44, harmless=1
+   r=4423 s=2098 site=sq opts='--isa generic': injected=153 detected=153 right=153 wrong=0 | unchecked: silently wrong=153, harmless=0
+   r=1279 s=500 site=acc opts='--ec-block 8 --ec-window 4': injected=5 detected=5 right=5 wrong=0
+   r=4423 s=1000 site=acc opts='': injected=5 detected=5 right=5 wrong=0
+   r=1279 s=500 site=chk opts='--ec-block 8 --ec-window 4': injected=2 detected=2 right=2 wrong=0
+   r=4423 s=1000 site=chk opts='': injected=1 detected=1 right=1 wrong=0
+   r=1279 s=500 site=ver opts='--ec-block 8 --ec-window 4': injected=2 detected=2 right=2 wrong=0
+   r=4423 s=1000 site=ver opts='': injected=1 detected=1 right=1 wrong=0
+   fault sweep: all injected faults detected, all results right
+PASS: fault sweeps
+gpu tests: 8 passed, 0 failed

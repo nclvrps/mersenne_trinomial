@@ -6,7 +6,10 @@
 SRC=$1; OUT=$2; NAME=$3
 [ -n "$SRC" ] && [ -n "$OUT" ] && [ -n "$NAME" ] || { echo "usage: $0 <src> <out> <name>"; exit 1; }
 mkdir -p "$OUT" || exit 1
-cp "$SRC"/cuda_emul.h "$OUT"/ || exit 1
+# cuda_emul.h: in the source dir (older trees), else the top-level include/
+CE="$SRC"/cuda_emul.h
+[ -f "$CE" ] || CE=$(dirname "$(readlink -f "$0")")/../../include/cuda_emul.h
+cp "$CE" "$OUT"/ || exit 1
 for h in "$SRC"/gf2_*.h; do cp "$h" "$OUT"/; done
 printf '#pragma once\n#include "cuda_emul.h"\n' > "$OUT"/cuda_runtime.h
 sed -E 's/([A-Za-z_][A-Za-z0-9_]*)<<<([^>]*)>>>/EMUL_LAUNCH(\1, \2)/g; s/__device__ __forceinline__/static inline/' \

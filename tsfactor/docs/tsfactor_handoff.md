@@ -1945,3 +1945,147 @@ ON GORD'S QUESTIONS
     `docs/harness_design.md` (repository top level), section "Survival
     law".  The 1/k law and the constant 16/9 do not depend on whether
     2^r - 1 is prime; the schedule needs no change for other r.
+
+## Round 12 (irred's squaring kernels; tsfactor_gpu; "s uD" lines)
+
+Written in the error-checking conversation (its round 8), from Gord's
+TESTPLAN_R7 and irred TESTPLAN round 4 logs (`logs/TESTPLAN_R7/`,
+`../irred/logs/TESTPLAN_R4/`).
+
+WHAT GORD'S RUNS SHOWED
+  - irred_gpu (round 4 of irred): x^136279841 + x^12338357 + 1 confirmed
+    irreducible in about 4.2 h on the RTX 2070 SUPER (0.109 ms per
+    squaring with error checking), against 2.3-2.7 days on the CPU.  Its
+    start-up timing of the squaring kernels: k2 0.133 ms, k4 0.137, k8
+    0.168, fused (tsfactor's) 0.240.  Hence this round's main item.
+  - tsfactor R7: selftests and regression all PASS; the exact-maxd block
+    size works (block size 14 instead of 17 for 56..279, 70.1 s against
+    round 10's 72.0 s); the rerun says "nothing to do" in 3 ms; the "kept
+    for later" note seen in production.
+  - The all-cores comparison (Step_3_*cores*.log, s = 843 in every
+    process, -z 40, m = 14; factor_ec scans 56..1063, tsfactor_cpu 56..924
+    to 56..1119 as its schedule decides), mean wall seconds per process
+    and, in brackets, seconds per degree scanned (tuning, start and three
+    gcds included):
+        processes   factor_ec          tsfactor_cpu
+            1       258  (0.256)       249  (0.234)
+            2       279  (0.277)       263  (0.249)
+            4       340  (0.337)       296  (0.291)
+            6       417  (0.414)       348  (0.365)
+    factor_ec's gcd grows from 42.4 to 54 s with six processes, the
+    certified gcd from 36.5 to 48-50 s.  tsfactor_cpu is 9% faster per
+    degree on one core and 13% with six processes.  Both lose 35-40% of
+    their per-core speed when six processes share the memory bandwidth.
+    Gord's note: in the cloud the usual thing is one-core instances (an
+    N-core spot instance costs more than N one-core ones), so the 1-core
+    row is the cloud number.
+
+CHANGES
+  1. The squaring kernels of irred (include/gf2_trin_sqr.cuh, now in the
+     top-level include/ directory, shared with irred_gpu): trsq_fused (the
+     round-4 kernel, moved there from tsfactor.cu) and the wide kernels
+     k2/k4/k8 (one thread per K output words, ~2.5 loads per word instead
+     of 10).  TsGPU::sqk selects one; SQ_LEGACY (the spread + two fold
+     passes) stays as the fifth path.  A run times the four kernels in
+     TsGPU::init (s = r/4; >= 0.05 s or 200 squarings each) and prints
+         GPU squaring kernel: k2 0.133 ms (fused 0.240, k4 0.137, k8 0.168;
+         --sq-kernel to choose)
+     before the FFT tuning, so t_sq and m are measured with the chosen
+     kernel.  --sq-kernel auto|fused|k2|k4|k8|legacy pins it
+     (--legacy-sq = --sq-kernel legacy).  The choice is not part of the
+     tuning record: the checkpoint format is unchanged, and the timing
+     takes well under a second.
+  2. The wide kernels read up to 5 words past their input.  Inside an
+     h-table those words belong to the next slot, so their content must not
+     matter: the two rare terms of the formula, SQ[t+2r-s] and
+     SQ[t+2r-2s], are now masked to t < s and s <= t < 2s (they are zero
+     outside those ranges when the input is canonical; the masks make
+     every output bit t < r a function of the input bits below r alone).
+     irred keeps zeroing its pads; the masks cost it nothing measurable
+     (only threads below 2s run those terms).  Every residue buffer gets
+     TRSQ_PAD = 8 more words (TsGPU::dalloc); a table needs them only at
+     its end.
+  3. Selftest: every path against the host squaring for 239 (r, s), with
+     r in {129, 257, 263, 383, 1279, 4097, 4159, 4229, 4423, 9689} and s at
+     the bounds of the kernels' masks (s and 2s next to word and K-word
+     thread boundaries), three inputs each, once with zero and once with
+     garbage after the input: 7170 comparisons.  Mutation check: with
+     term 3 unmasked, the garbage case fails at once (r = 129, s = 1).  The
+     CPU-vs-GPU step-by-step suite now uses k2, fused, k4, k8 in turn.
+     Every other suite runs with k2 (variant 0); variant 1 is still the
+     legacy path ("alt-sq" config).
+  4. Renamed: the GPU build is tsfactor_gpu (tsfactor_gpu.cu); `make emul`
+     builds build_emul/tsfactor_gpu (emul-tsfactor remains as an alias).
+     PL.prog(), the selftest banner and the tuning fingerprint say
+     tsfactor_gpu.  TS_ROUND 12 / "round 12": a round-11 checkpoint is
+     resumed with its own m and tunes again.
+  5. "s uD" result lines.  ScanOut::cleared = vf - 1 (the verified
+     frontier) at both give-up points; the result line is "s u<cleared>":
+     under --maxd it is >= maxd (= maxd when the exact-maxd block size
+     applies), under -z the end of the last interval whose gcd came back.
+     check-ntl.c reads it with Gord's strncmp change (and %11s, so a long
+     token cannot overrun str[12]); verify_gf2_trinomial.py skips "s uD".
+  6. Survivor lists say what is known per line (parse_sline):
+         s           a survivor (no factor of degree <= --skip)
+         s uD        no factor of degree <= D;  "s u D" (remnants.txt) too
+         s u         no degree: as a plain s
+         s d p<hex>, s primitive, s irreducible, s rA-B   resolved: skipped
+     so a results file or a remnants file can be the next run's list.  An s
+     starts at max(--skip, D) + 1 (SParams::skip per survivor; the
+     exact-maxd block size and the checkpoint header use it).  Anything
+     else is an error with the line number; a line "s uD" with D at or
+     past the scan's bound (r/3 or r/2) is refused as suspect (it would
+     report "primitive" without scanning).  --skip stays required.
+  7. The results file: a result or a "u" line without a degree finishes s
+     (as before).  A "uD" line finishes s for a run with --maxd <= D, and
+     for any -z run; otherwise the run continues s from D+1 ("N continue
+     past the degree they reached").  So a --maxd stage and the
+     open-ended stage can share one --out.
+  8. Checkpoints made with less known are still valid: a checkpoint (or
+     fine-DDF checkpoint) is used if its skip is <= the skip known now
+     (before: equal).  One that assumed more is ignored with a note.
+  9. mersenne_trinomial.py: the CPU stage runs tsfactor_cpu by default
+     (--cpu-program / config cpu_program: factor_ec for the old one), one
+     --out prefix per instance slot (cpustage0, cpustage1, ...), --maxd
+     = k + m*q as before, --no-ckpt (a survivor takes a minute; an
+     interrupted one is redone by whichever slot gets it, and no 300 MB
+     orphan checkpoints pile up).  Remnants are written as "s uD"; every
+     reader accepts "s u D" and "s uD", from remnants files and from
+     results files (tsfactor's own cpustageN.results.txt), and where two
+     degrees differ the larger counts (before: an error).  The GPU stage
+     runs tsfactor_gpu (--gpu-program).  factor_ec's "s primitive" under
+     -maxd is still taken as a remnant at maxd (factor.cpp's quirk).
+     "s rA-B" lines go to results.txt (they were dropped).
+ 10. factor_ec 3.02: -h, --help, -? print the usage (exit 0); factor_ec.patch
+     regenerated.
+
+PER-DEGREE GAIN TO EXPECT (from Gord's numbers; not measured yet)
+  At the best m, a degree costs m*t_sq + t_mul/m ~ 2*sqrt(t_sq*t_mul).
+  t_sq 0.200 -> ~0.12 ms with t_mul 228 ms: m 34 -> ~44, 12.95 -> ~10.5 ms
+  per degree, about 20%.  The step-5 survivor (8874 degrees, four gcds of
+  ~18.5 s): 192.8 s -> ~170 s.  Deep survivors gain the full 20-25%.
+  Memory grows with m: h-tables 2*m*17 MB on the GPU (1.5 GB at 44),
+  snapshots and checkpoints m*17 MB (750 MB).
+
+VALIDATION (sandbox)
+  - selftest all PASS: tsfactor_cpu, and tsfactor_gpu emulated (7170
+    squaring comparisons; CPU == GPU step by step with all four kernels).
+  - ts_regress.sh all PASS on both builds (the emulated GPU build picking
+    its kernel at r = 3217/4423/9689); ts_ckpt10.sh and the new
+    ts_lines.sh all PASS on both.
+  - Full size, emulated GPU: `GPU squaring kernel: k8 19.171 ms (fused
+    44.074, k2 24.253, k4 25.436)` (the emulation's ranking says nothing
+    about a GPU); s = 588, --skip 55 --maxd 75 --m 10: "588 u75" from both
+    builds.
+  - mersenne_trinomial.py at r = 4423 (k = 5, m 6, q 5, 2 instances): CPU
+    stage with tsfactor_cpu and with factor_ec give identical results.txt
+    and remnants.txt; CPU stage + GPU stage (emulated tsfactor_gpu) = one
+    full scan.
+  - check-ntl and verify_gf2_trinomial.py on a results file with "s uD"
+    lines: accepted.
+
+NOT DONE (proposed for next round, see docs/harness_design.md §2.9)
+  - Stream mode (read the list as it arrives).
+  - Small checkpoints: x^(2^d) alone (17 MB), the h-table rebuilt from it
+    with ~m^2/2 products; Gord's plan: a converter from a full checkpoint
+    plus resume from the small file, as a "small and slow" checkpoint type.

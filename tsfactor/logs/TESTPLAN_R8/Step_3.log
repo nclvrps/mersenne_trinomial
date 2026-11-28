@@ -1,0 +1,49 @@
+$ ./tsfactor_gpu --bench 136279841 588 2>&1 | head -12
+bench r=136279841 s=588
+  squaring (fused)                  0.211 ms
+  squaring (k2)                     0.097 ms
+  squaring (k4)                     0.097 ms
+  squaring (k8)                     0.124 ms
+  squaring (legacy)                 0.362 ms
+  Horner (m=24)                     1.123 ms
+  modmul (FFT + reduce)           228.093 ms
+    pack (one operand)              0.401 ms
+    forward FFT (one of 2)         75.128 ms
+    pointwise GF(2^64)              1.027 ms
+    inverse FFT                    75.592 ms
+
+
+$ ./tsfactor_gpu --bench 136279841 588
+bench r=136279841 s=588
+  squaring (fused)                  0.210 ms
+  squaring (k2)                     0.098 ms
+  squaring (k4)                     0.098 ms
+  squaring (k8)                     0.125 ms
+  squaring (legacy)                 0.360 ms
+  Horner (m=24)                     1.080 ms
+  modmul (FFT + reduce)           228.366 ms
+    pack (one operand)              0.463 ms
+    forward FFT (one of 2)         75.178 ms
+    pointwise GF(2^64)              1.073 ms
+    inverse FFT                    75.650 ms
+    overlap-add                     0.380 ms
+    fold reduce (2 passes)          0.241 ms
+...
+per-degree projection (m*t_sq + (t_mul + t_horner(m))/m), and the error-checking overhead at --ecw 8:
+...
+  m=32      10.32 ms/degree   + EC  0.087 ms (0.84%)
+  m=40       9.68 ms/degree   + EC  0.085 ms (0.87%)
+  m=48       9.52 ms/degree   + EC  0.083 ms (0.87%)
+  m=56       9.62 ms/degree   + EC  0.082 ms (0.85%)
+  m=64       9.90 ms/degree   + EC  0.081 ms (0.82%)
+FFT autotune (fwd+inv per config; ~1 min on GPU):
+...
+  fused tlv=3 blv=2 maxch=off           152.3 ms
+...
+  fused tlv=3 blv=3 maxch=off           151.0 ms
+...
+  fused tlv=3 blv=4 maxch=off           161.1 ms
+best: fused tlv=3 blv=3 maxch=0 -- fwd+inv 151.0 ms (2.14x vs legacy)
+  (a run tunes itself at start-up; to pin this choice: --fft T,B[,C] as above)
+projected with tuned FFT: modmul ~229 ms, m=48 at ~9.5 ms/degree
+recommended m: 48 (analytic 48); expect ~9.5 ms/degree

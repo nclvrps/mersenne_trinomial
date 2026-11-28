@@ -3,8 +3,8 @@
 #
 #   ./ts_regress.sh NEW [ORIG]
 #
-#   NEW   the tsfactor binary under test (e.g. ./build_emul/tsfactor, or the
-#         real ./tsfactor on a GPU)
+#   NEW   the tsfactor binary under test (tsfactor_cpu, tsfactor_gpu, or the
+#         emulated ../tsfactor/build_emul/tsfactor_gpu)
 #   ORIG  optional: a tsfactor built from the sources BEFORE the error-
 #         checking round.  If given, it supplies the reference results;
 #         otherwise NEW --no-ec does.

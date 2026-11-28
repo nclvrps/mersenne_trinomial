@@ -1,4 +1,4 @@
-# irred — handoff (complete record, Rounds 1–4)
+# irred — handoff (complete record, Rounds 1–5)
 
 Fork of R. P. Brent's `irred` 3.15 (2003), now in
 `github.com/nclvrps/mersenne_trinomial`, subdirectory `irred/`.
@@ -9,11 +9,12 @@ using the reciprocal trinomial when s is even is harmless, because it is
 irreducible iff the original is.
 
 Since round 4 (0.23) there is also a GPU build, `irred_gpu`, which works
-modulo x^r + x^smod + 1 with smod = min(s, r−s) (§4b).
+modulo x^r + x^smod + 1 with smod = min(s, r−s) (§4b). Since round 5
+(0.24) the CPU build is called `irred_cpu` (it was `irred`).
 
 This file supersedes the earlier versions of `claude/irred_handoff.md` in
 the Brent trinomials project (Round 1, 2026-11-17; Rounds 1–2, 2026-11-19;
-Rounds 1–3, 2026-11-25).
+Rounds 1–3, 2026-11-25; Rounds 1–4, 2026-11-27).
 
 ---------------------------------------------------------------------------
 ## 0. Where things stand
@@ -25,7 +26,18 @@ Rounds 1–3, 2026-11-25).
 | 0.20 | 2026-11-17 | Round 1: CLI `r s`, 64-bit residue, checkpoints, bug fixed, ~2–4x faster; `reference/irred_0.20.c` |
 | 0.21 | 2026-11-19 | Round 2: Gerbicz error checking, map check, `--threads`, `--nt` |
 | 0.22 | 2026-11-25 | Round 3: 0.20 checkpoints no longer read (and never overwritten), `--nt` automatic, `--stop-after` |
-| **0.23** | **2026-11-27** | **Round 4: the GPU build `irred_gpu` (driver + CPU/GPU backends); `irred/irred.c`, `irred/irred_gpu.cu`, `irred/gf2_trin_sqr.cuh`** |
+| 0.23 | 2026-11-27 | Round 4: the GPU build `irred_gpu` (driver + CPU/GPU backends); `irred/irred.c`, `irred/irred_gpu.cu`, `gf2_trin_sqr.cuh` |
+| **0.24** | **2026-11-28** | **Round 5: CPU build renamed `irred_cpu`; kernels in the top-level `include/` (shared with tsfactor_gpu), rare terms masked; labelled injected faults; sampled GPU sweeps** |
+
+* **Round 5 (0.24, §4c), from Gord's round-4 test plan.** irred_gpu
+  confirmed x^136279841 + x^12338357 + 1 irreducible in about 4.2 hours
+  (0.109 ms per squaring with error checking; every 1M-interval residue
+  equal to the CPU run of November 20). k2 won the kernel timing (0.133 ms;
+  k4 0.137, k8 0.168, fused 0.240), so tsfactor_gpu now uses the same
+  kernels (tsfactor round 12). Small changes: the CPU build is `irred_cpu`;
+  `gf2_trin_sqr.cuh` moved to the top-level `include/`; its two rare terms
+  are masked; the selftest's provoked check failures say so; `make gputest`
+  samples the fault sweeps.
 
 * **Round 4 (0.23, §4b): GPU irred.** irred.c became the driver of two
   backends: the CPU code it always had, or `irred_gpu.cu`, where the
@@ -60,9 +72,10 @@ Rounds 1–3, 2026-11-25).
 ---------------------------------------------------------------------------
 ## 1. The program
 
-### 1.1 Usage (0.23)
+### 1.1 Usage (0.24)
 
-    irred [options] r s
+    irred_cpu [options] r s        (the CPU build; called irred before 0.24)
+    irred_gpu [options] r s        (the GPU build)
 
     -v, --verbose                 --progress N        (interim residue every N)
     --no-checkpoint, --no-ckpt    --checkpoint-mins M, --ckpt-mins M (default 30)
@@ -548,6 +561,85 @@ r = 136279841; they are 2 × 17,034,980 bytes = 32.5 MiB, which the program
 prints as "32 MB" (Gord's log). MB in irred's messages are MiB.
 
 ---------------------------------------------------------------------------
+## 4c. Round 5 (0.24, 2026-11-28)
+
+**What Gord's run of round 4 showed** (RTX 2070 SUPER, `logs/TESTPLAN_R4/`):
+* **nvcc:** it built irred_gpu with one warning (`g_dev` set but not used).
+* **Selftests:** both builds pass.
+* **gputest:** 7 of 8 passed. The sweep could not write `sw.out` because
+  of a stray `cd /` before the scratch directory was deleted. Gord removed
+  the `cd`, and the sweep passed when run by hand: all faults detected, all
+  results right. It took about two hours, not minutes: each injection is
+  one process, and a CUDA process takes about a second to start.
+* **Kernel timings:** k2 0.133 ms, k4 0.137, k8 0.168, fused 0.240 (step 3,
+  first run). The residues at 2000–30000 equal the Zen 2 ones; 0.11 ms per
+  squaring with error checking, an ETA of 4.1–4.2 h.
+* **The full recheck** (`irred_gpu_12338357.log`):
+  * resumed once from a checkpoint;
+  * 0.109–0.110 ms per squaring, about 4.2 h in all;
+  * every 1M residue equal to the CPU run of November 20 (0.21/0.22,
+    `irred_cpu_12338357.log`);
+  * 270 windows verified, "All 136279841 squarings were error-checked";
+  * result: irreducible.
+
+  So s = 12338357 has three independent results:
+  * tsfactor: no factor up to r/3;
+  * CPU irred;
+  * GPU irred, with all of its squarings checked.
+
+**Open item 4 is closed.** Item 4 was to verify the prefix of the 0.20 run
+that 0.21 continued unchecked. The GPU run did all 136279841 squarings
+with checking, and its residues equal the CPU run's at every millionth
+squaring, including those before 53604160. That confirms the CPU run's
+unchecked prefix too.
+
+**Changes (0.24):**
+* **Names.** The CPU build is `irred_cpu`, with `irred_cpu_generic` and
+  `irred_cpu_asan`, matching tsfactor_cpu / tsfactor_gpu. `irred.c` keeps
+  its name: it is the driver of both builds, not CPU code alone. The
+  banner says ", CPU build", and the usage line uses the build's name.
+  Checkpoint names (`irred_r<r>_s<s>.ckpt`) are unchanged, since both
+  builds read them.
+* **`include/gf2_trin_sqr.cuh`** (moved from `irred/irred/`) is now shared
+  with tsfactor_gpu. The wide kernels read up to 5 words past the input.
+  For tsfactor those words can be the next h-table slot, so the two rare
+  terms are masked:
+  * SQ[t+2r−s] to t < s;
+  * SQ[t+2r−2s] to s ≤ t < 2s.
+
+  Each output bit t < r then depends only on input bits below r, which
+  is the condition the header comment states. irred still zeroes its pads;
+  results are unchanged (selftest, gpu_test 144/107, sweeps). The masks run
+  only in threads with b0 < 2s, so the speed should not change (TESTPLAN
+  step 3 checks).
+* **Labelled faults.** A check failure while a fault is being injected
+  (`--selftest`, `--ec-fault`) prints "a fault injected on purpose
+  (--selftest or --ec-fault): expected" instead of "hardware or software
+  fault". Gord's grep of the GPU selftest had found six such lines.
+* **Sampled sweeps.** `tests/ec_sweep.sh` takes `STEP=k` (every k-th
+  opportunity). `tests/gpu_test.sh` takes `--sweep-step N`: `make gputest`
+  uses 29 (`SWEEP_STEP=1` for all), and `make emultest` uses 1. The
+  scratch-directory bug is fixed by returning to the starting directory
+  before deleting.
+* **The `g_dev` warning** is gone: the variable is removed.
+* **Makefile:** `INC = ../include`; `EMUL_H` defaults to
+  `../include/cuda_emul.h`.
+
+**Validation (sandbox):** `make test` all pass:
+* selftest ×8;
+* 5,124 comparisons with the reference, plus the 3.15 comparison;
+* the sweeps;
+* 22 checkpoint checks;
+* bug014.
+
+`make emultest` all pass (8 of 8, with the full sweeps on the emulated GPU
+build). The sampled sweep (`STEP=29`) hits every site at least once: 612
+processes, about 10 minutes at a CUDA process's ~1 s start-up. Logs:
+`logs/round5/`. tsfactor_gpu's selftest compares every kernel with garbage after
+the input as well (7170 cases; with the term-3 mask removed it fails at
+once).
+
+---------------------------------------------------------------------------
 ## 5. Verification ledger
 
 **Verified in the sandbox** (Xeon @ 2.1 GHz, AVX-512, 2 vCPUs, gcc 13.3,
@@ -587,13 +679,19 @@ irreducible.
 automatic `--nt` turned itself on ("squaring buffers 32 MB > 16 MB L3");
 1.73 ms per squaring by default, 1.47–1.48 with 2 or 4 threads.
 
-**Round 4 (0.23), verified in the sandbox (emulated GPU):** §4b.
+**Round 4 (0.23), verified in the sandbox (emulated GPU):** §4b. **On
+Gord's machine** (RTX 2070 SUPER, round-4 test plan): nvcc build (one
+warning, fixed in 0.24), both selftests, gputest (the sweep after Gord's
+fix of the stray `cd`), the kernel timings (k2 fastest), the residues at
+2000–30000, and the full recheck of s = 12338357 in 4.2 h: irreducible,
+every squaring checked, every 1M residue equal to the CPU run (§4c).
+
+**Round 5 (0.24), verified in the sandbox:** §4c.
 
 **Not verified:**
 
-* `irred_gpu` compiled by nvcc and run on a GPU (TESTPLAN steps 1–3): the
-  kernel timings, which kernel wins, the full-size speed, and the 2000/4000
-  residues on the real card.
+* 0.24's masked kernels on the real card (TESTPLAN step 3: speed and the
+  residues).
 * Non-x86 builds (the portable path is tested via `--isa generic`, but not
   on another architecture).
 
@@ -604,11 +702,8 @@ automatic `--nt` turned itself on ("squaring buffers 32 MB > 16 MB L3");
    notes had weighed a new residue letter (`z`) for the modulus
    x^r + x^min(s, r−s) + 1; §4b keeps `x`/`y` instead, with their meaning
    (the trinomial itself / its reciprocal) unchanged.
-1a. **tsfactor could use the new squaring kernels.** `gf2_trin_sqr.cuh` is
-   self-contained; if irred_gpu's start-up timing shows a wide kernel well
-   ahead of `fused`, tsfactor's TsGPU::square_slot can call `trsq_square`
-   (the h-table advance is about half of the GPU scan time: up to ~20% on a
-   survivor's scan). Its tuning would time the kernels as irred_gpu does.
+1a. ~~tsfactor could use the new squaring kernels~~ (done in tsfactor
+   round 12: shared `include/gf2_trin_sqr.cuh`, timed at start).
 1b. **A GPU worker that switches to irred for deep survivors** (see the
    harness design note): past a degree of about 10^6 without a factor, a
    ~5–7 h irred run is cheaper in expectation than continuing the scan
@@ -623,14 +718,12 @@ automatic `--nt` turned itself on ("squaring buffers 32 MB > 16 MB L3");
    It is complicated by the cascade and the special word q4. Zen 2 is
    DRAM-bound at r = 136279841 (the `--nt` gain, §4a), so this is now worth
    trying there.
-4. **Verify the unchecked prefix of a run that 0.21 continued from 0.20**
-   without redoing it. There is no shortcut: any check needs the squarings.
-   The cheap procedure was step 4 of round 2's TESTPLAN: a fresh checked
-   run with `--progress K` must print, at K, the residue that the resume
-   line showed. Only a *reducible* verdict needs this: an undetected error
-   turns x^(2^r) mod T into x only with probability about 2^−r, so an
-   "irreducible" verdict (such as s = 12338357's) stands without it.
-5. README of `mersenne_trinomial` (Gord: "incomplete and outdated").
+4. ~~Verify the unchecked prefix of a run that 0.21 continued from 0.20~~
+   (closed in round 5: no such runs remain, and the GPU recheck of
+   s = 12338357, with all of its squarings checked, reproduced the CPU
+   run's residues at every millionth squaring, §4c).
+5. README of `mersenne_trinomial` (Gord: "incomplete and outdated"; he
+   is rewriting it before the announcement).
 
 ---------------------------------------------------------------------------
 ## 7. Devkit file map

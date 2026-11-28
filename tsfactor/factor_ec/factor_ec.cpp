@@ -34,7 +34,7 @@ Versions of this modified file (not official gf2x versions):
 
 /* Finds smallest irreducible factor of trinomial over GF(2) */
 
-#define GF2X_FACTOR_VERSION 3.01
+#define GF2X_FACTOR_VERSION 3.02
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1075,7 +1075,7 @@ void init_h (vec_GF2X& h, long k, long m, const GF2XModulus& F,
 }
 
 void
-usage ()
+usage (int status = 1)
 {
   fprintf (stderr, "Usage: factor [options] r\n");
   fprintf (stderr, "Options:\n");
@@ -1113,7 +1113,8 @@ usage ()
   fprintf (stderr, "   -eci0   - skip the check of the h-table initialisation\n");
   fprintf (stderr, "             (k+m squarings and one product per s value)\n");
   fprintf (stderr, "   -ecfault N / -ecfaultinit - flip one bit (testing the checker)\n");
-  exit (1);
+  fprintf (stderr, "   -h, --help, -? - this text\n");
+  exit (status);
 }
 
 /* a <- C[0] * C[1] * ... * C[z-1] mod F := (x^r+x^s+1) */
@@ -1160,7 +1161,10 @@ main (int argc, char *argv[])
 
   while (argc > 1 && argv[1][0] == '-')
     {
-      if (strcmp (argv[1], "-v") == 0)
+      if (strcmp (argv[1], "-h") == 0 || strcmp (argv[1], "--help") == 0 ||
+          strcmp (argv[1], "-?") == 0)
+        usage (0);
+      else if (strcmp (argv[1], "-v") == 0)
         {
           verbose ++;
           argc --;

@@ -3,12 +3,25 @@
 # (irred_gpu_emul): selftest, results against the naive reference for many
 # (r, s) -- including the s the CPU build cannot do --, agreement with the
 # CPU build, checkpoints passed between the two builds, and the fault sweeps.
-# usage: tests/gpu_test.sh path/to/irred_gpu [BUILD_DIR] [--full]
-#   BUILD_DIR has the CPU build (irred) and the reference (ref).
+# usage: tests/gpu_test.sh path/to/irred_gpu [BUILD_DIR] [--sweep-step N] [--full]
+#   BUILD_DIR has the CPU build (irred_cpu) and the reference (ref).
+#   --sweep-step N: the fault sweeps inject only every N-th fault (default 1,
+#     all).  Each injection is one process; with a real GPU, CUDA's start-up
+#     makes that ~1 s, so all of them take hours (make gputest uses 29).
 #   --full adds the first 4000 squarings at r = 136279841, s = 12338357,
 #   compared with the CPU build's residues (Zen 2 log of round 3).
-G=$(readlink -f ${1:-build/irred_gpu}); D=$(readlink -f ${2:-build}); FULL=$3
-CPU=$D/irred; REF=$D/ref; T=$(readlink -f $(dirname "$0"))
+G=$(readlink -f ${1:-build/irred_gpu}); D=$(readlink -f ${2:-build})
+shift 2 2>/dev/null
+FULL=; STEP=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --full) FULL=--full ;;
+    --sweep-step) STEP=$2; shift ;;
+    *) echo "unknown option $1"; exit 1 ;;
+  esac
+  shift
+done
+CPU=$D/irred_cpu; REF=$D/ref; T=$(readlink -f $(dirname "$0")); HERE=$(pwd)
 pass=0; failn=0
 ok()  { echo "PASS: $*"; pass=$((pass+1)); }
 bad() { echo "FAIL: $*"; failn=$((failn+1)); }
@@ -49,7 +62,7 @@ done
 [ $fc = 0 ] && ok "$nc comparisons with the CPU build agree" || bad "$fc of $nc comparisons with the CPU build differ"
 
 echo "== checkpoints passed between the CPU and GPU builds"
-W=$(mktemp -d /tmp/irred_gpu_XXXX); cd $W
+W=$(mktemp -d /tmp/irred_gpu_XXXX); cd "$W"
 R=44497; S=8575                       # s odd, s < r/2: the same modulus
 WANT=$($CPU --no-ckpt $R $S | res)
 $CPU --ckpt-mins 0 --stop-after 15000 $R $S > a1.out 2>/dev/null; rc=$?
@@ -66,10 +79,10 @@ $CPU --ckpt-mins 0 --stop-after 2000 $R $S > c1.out 2>/dev/null
 $G --ckpt-mins 0 --stop-after 2000 $R $S > c2.out 2>/dev/null; rc=$?
 grep -q 'it holds powers of x modulo' c2.out && ! grep -q '^Resuming' c2.out && [ $rc = 2 ] \
   && ok "s even: the CPU checkpoint is recognised and not used" || bad "s even: $(grep -i -E 'ignor|resum' c2.out)"
-rm -rf $W
+cd "$HERE"; rm -rf "$W"
 
-echo "== fault sweeps (as tests/ec_sweep_all.sh)"
-$T/ec_sweep_all.sh $G > sw.out 2>&1; rc=$?
+echo "== fault sweeps (as tests/ec_sweep_all.sh$([ $STEP != 1 ] && echo ", every $STEP-th fault"))"
+STEP=$STEP $T/ec_sweep_all.sh $G > sw.out 2>&1; rc=$?
 sed 's/^/   /' sw.out; rm -f sw.out
 [ $rc = 0 ] && ok "fault sweeps" || bad "fault sweeps"
 

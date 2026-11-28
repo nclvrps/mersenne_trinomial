@@ -1,0 +1,9 @@
+reference: 121 results
+stage 1 (--maxd 60): 110 factors, 11 "s uD" lines, all consistent
+stage 2 (list = stage 1's results file): resolved lines skipped, s=54 began at 62, stage 1 + 2 == reference
+a remnants list ("s u D"): the same results
+one --out for both stages: continued from the degrees reached, final lines == reference
+stage 1 rerun with the same --maxd: nothing to do
+-z: 11 give-ups, each "s u59"
+refused: a line that is not a survivor line, and one clear past the scan's end
+ts_lines: all PASS

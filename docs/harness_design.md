@@ -7,7 +7,9 @@ CPU; sometimes the workers run independently in disjoint ranges. Workers
 might occasionally resume each other's checkpoints, but at
 r = 136279841 a checkpoint is 550 MB or more, too big to keep many.
 
-This note is a proposal to discuss. Nothing in it is implemented yet. The
+This note is a proposal to discuss. Round 12 implemented two of the
+program changes it lists (§2.9: the degree on "u" lines and lists that
+carry it) and pointed mersenne_trinomial.py at tsfactor_cpu (§2.11). The
 facts it rests on come first, because two of them change the picture.
 
 ---------------------------------------------------------------------------
@@ -207,15 +209,55 @@ script can then retire.
 
 ### 2.9 Program changes that would make it cleaner (tsfactor)
 
-1. **Per-line skip:** input lines "s skip [maxd]", so one process can take
-   survivors with different `cleared`.
-2. **Stream mode:** read s lines as they arrive, not only after EOF. One
-   long-lived process per worker then needs no batches and tunes once.
-3. **The degree reached on "u" lines:** `s u 279`. Round 11's exact-maxd
-   block size makes this equal to --maxd in the CPU stage. The GPU stage
-   can stop elsewhere, for example at D_irr or under -Z.
-4. **Rebuilding the h-table from x^(2^d)** with ~m²/2 products (§1.1), to
-   move deep survivors cheaply.
+Status after round 12 (Gord's replies of 2026-11-28 included):
+
+1. **Per-line skip: done**, as Gord's unification. A list line may be "s",
+   "s uD" (or "s u D", the remnants format), or a result line (skipped). An
+   s starts at max(--skip, D) + 1. So a results file or a remnants file can
+   be the next run's list, and one process can take survivors cleared to
+   different degrees. A results file's "s uD" lines are continued by a
+   later run without --maxd, which lets a CPU stage and the GPU stage share
+   one --out. coarse_sieve's survivor files stay plain "s":
+   * the whole file has one bound, already in its name (out55);
+   * other readers parse bare integers;
+   * if ever wanted, `awk '{print $1" u55"}'` makes the other form.
+2. **Stream mode: not yet.** Proposed for the round after the harness
+   decision. It would apply only when the list is a pipe, FIFO or terminal;
+   a regular file is read whole, as now. Its costs:
+   * no count of survivors at start, no "nothing to do" exit and no ETA;
+   * the checkpointed s cannot go first, and the "kept for later" list
+     cannot be made, because the list is not known in advance;
+   * the device stays allocated, and the process tuned, while it waits for
+     input. That is the point, but an idle GPU process holds about 2 GB;
+   * the producer must close the pipe to end the run. If the producer dies,
+     tsfactor sees EOF and finishes the survivor it is on, which is the
+     right outcome.
+3. **The degree reached on "u" lines: done**, as Gord's "s u279"
+   (check-ntl reads it with strncmp, and old "s u" lines still parse). It
+   is the verified frontier, so a run that stops after whole blocks reports
+   the true degree: --maxd D gives exactly D when the exact-maxd block size
+   applies, more otherwise; -z gives the end of the last interval whose gcd
+   came back.
+4. **Small checkpoints: next round.** Gord's plan:
+   * a standalone converter, full checkpoint → 17 MB file;
+   * tsfactor resumes from either kind ("small and slow").
+
+   Two facts shape it:
+   * The h-table holds the elementary symmetric functions of the m iterates
+     x^(2^k) … x^(2^(k+m−1)). x^(2^k) itself cannot be read off them
+     cheaply, so the converter computes it with k squarings (2 min on the
+     GPU at k = 10^6). It can then rebuild the table from it and compare
+     with the checkpoint's, which checks both.
+   * Rebuilding takes m(m−1)/2 products by the fixed x^(2^k), plus m²/2
+     squarings, independent of k. At round 12's m ≈ 44 that is ~950
+     products: 2.5–3.5 min on the GPU, depending on whether the fixed
+     operand's transform is cached. Starting afresh at degree k costs m·k
+     squarings, about 88 min at k = 10^6, so the small file wins from
+     k ≈ 40,000.
+
+   tsfactor could also keep x^(2^k) as one more slot, at 1/m more
+   squarings, and write the small file itself. That avoids the converter's
+   k squarings.
 
 ### 2.10 Questions for Gord
 
@@ -227,6 +269,40 @@ script can then retire.
 * Should deep survivors go to irred automatically, and from what degree?
 * Is a 1% cross-check audit wanted?
 * Python only, as now? (I would keep it to the standard library.)
+
+### 2.11 Gord's reply (round 12), and a file-only variant
+
+Gord wants time to reread this note. A database gives up some of the simple
+file-oriented Unix approach, and it may be too much change just before the
+campaign to finish r = 136279841. Agreed. In the meantime:
+
+* **mersenne_trinomial.py now drives tsfactor_cpu** (round 12): the CPU
+  stage runs tsfactor_cpu (`--cpu-program factor_ec` for the old one) and
+  the GPU stage runs tsfactor_gpu. Remnants are written as "s uD". This is
+  the fallback Gord asked for. It keeps the script's model: one directory,
+  plain files, a CPU-stage process and a GPU-stage process that can run at
+  the same time.
+* **A file-only harness is possible now that lines carry degrees**, so a
+  database is not required to go further:
+  * the state of an s is the most advanced line about it in any
+    `*.results.txt`, which every process appends with fsync;
+  * the files are append-only and need no import;
+  * a claim is a file created with O_EXCL, e.g. `claims/<s0>-<s1>.<host>`,
+    whose mtime is the heartbeat;
+  * a stale claim is renamed away by whoever takes over;
+  * `sort -n` / `awk` remain the tools for looking at the state.
+
+  What a database would add is atomic multi-row claims and fast queries
+  over millions of lines. At ~2·10^6 survivors, scanning the files takes
+  seconds, which is acceptable for a wrapper that claims a batch every
+  20–60 minutes. **If a harness is built, I would now build this variant
+  first.**
+* **Deep survivors are the user's call** (Gord). There is no automatic
+  switch to irred and no automatic pause. MersenneForum users are used to
+  runs of days, and a factor of very high degree has its own appeal: the
+  record is d = 19865299, for r = 74207281, s = 9788851. irred_gpu
+  (about 4 hours at this r) is there for anyone who wants an early answer
+  on irreducibility. That answers the second question of §2.10.
 
 ---------------------------------------------------------------------------
 ## 3. Survival law: does it depend on 2^r − 1 being prime?

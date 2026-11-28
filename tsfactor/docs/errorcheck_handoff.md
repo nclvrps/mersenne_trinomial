@@ -1,5 +1,23 @@
 # Low-cost error checking for trinomial factor search over GF(2)
-## Analysis + handoff document — Round 7
+## Analysis + handoff document — Round 8
+
+> **Round 8 in one paragraph.** irred_gpu, checked in every squaring,
+> confirmed x^136279841 + x^12338357 + 1 irreducible in 4.2 hours on
+> Gord's RTX 2070 SUPER. Its residues equal the CPU run's at every
+> millionth squaring, so the 0.20 prefix that the CPU run did unchecked is
+> confirmed as well. Its k2 squaring kernel (0.133 ms, against 0.240 for
+> the fused one) now also squares tsfactor_gpu's h-table (tsfactor round
+> 12). Nothing changes for the checks themselves. The h-table chain, the
+> init verification and the window check all go through `square_slot`,
+> and the kernels compute exactly the same function: the selftest compares
+> all five squaring paths with the host, and runs the CPU-vs-GPU
+> step-by-step suite, which includes the folds and the chain, with each
+> kernel. One property is new and is tested: the wide kernels read up to
+> 5 words past their input. Inside an h-table those are the next slot, so
+> the kernel masks its two rare terms so that the result depends on the
+> input's bits below r alone (tested with garbage in those words).
+> Measured by Gord: tsfactor_cpu is 9% faster per degree than factor_ec on
+> one core and 13% with six processes (tsfactor handoff, round 12).
 
 > **Round 7 in one paragraph.** Gord's run of the round-6 test plan: nvcc
 > builds round 10, both selftests pass (the GPU one ten times running), the
@@ -81,7 +99,7 @@ version and deterministic for single faults.
 | **tsfactor** | |
 | `gf2_ec.h` | Fold algebra (host) + checking kernels (device). Header-only. Replaces round 3's `ec_cuda.cuh`. |
 | `ts_core.h` | The driver (round 6): the checking logic, chain bookkeeping, restarts, checkpoints; backend-independent. |
-| `tsfactor.cu` / `ts_cpu.h` + `tsfactor_cpu.cpp` | The GPU backend and program / the CPU backend and program; each supplies the folds of its own buffers. |
+| `tsfactor_gpu.cu` (tsfactor.cu before round 12) / `ts_cpu.h` + `tsfactor_cpu.cpp` | The GPU backend and program / the CPU backend and program; each supplies the folds of its own buffers. |
 | `gf2_gcd.h`, `gf2_gcd_ntl.cpp` | The gcd engine and the certified gcd. |
 | `gf2_hgcd_base.h` | the word-level (Lehmer) base case of the gcd engine, §6.5 |
 | `gcdbench.cpp` | CPU-only timing of every gcd path and engine generation. `make gcdbench` |
@@ -1206,6 +1224,19 @@ sweeps); ASan+UBSan; the residues after 2000 and 4000 squarings at
 r = 136279841, s = 12338357 equal the Zen 2's. Not compiled by nvcc, not
 run on a GPU.
 
+### `irred_gpu` — verified on the GPU (Gord, irred round 4)
+
+nvcc build, selftest, gputest (the sweep after a script fix), and the full
+recheck of s = 12338357: irreducible, all 136279841 squarings checked (270
+windows), every 1M residue equal to the CPU run's (`irred/logs/TESTPLAN_R4/`).
+
+### `tsfactor_gpu` round 12 — verified under emulation, NOT on a GPU
+
+The shared squaring kernels in TsGPU: selftest (7170 squaring comparisons,
+zero and garbage pads; CPU == GPU step by step with every kernel; all other
+suites with k2), `ts_regress.sh`, `ts_lines.sh`, and the full-size run
+s = 588 to degree 75 ("588 u75", as tsfactor_cpu). Not compiled by nvcc.
+
 ### `tsfactor` — NOT verified
 
 * ~~Round 10 has not been through nvcc~~ (it has: above). Round 11's
@@ -1216,4 +1247,7 @@ run on a GPU.
 * **Concurrency of the checking kernels beyond what the selftest exercises.**
 * ~~The round-10 interval schedule in production~~: the step-5 survivor ran
   it (192.8 s, intervals as planned).
-* **tsfactor_cpu on Zen 2 or cloud CPUs**, alone or six at once.
+* ~~tsfactor_cpu on Zen 2, alone or six at once~~ (measured in R7: 9% /
+  13% faster per degree than factor_ec; tsfactor handoff, round 12).
+  Cloud CPUs: not measured.
+* **tsfactor_gpu round 12 on the GPU** (TESTPLAN_R8).

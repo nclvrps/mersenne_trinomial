@@ -5,6 +5,13 @@ directory; **`factor_ec`** is that program with error checking and, since
 3.01, factor_modified's faster squaring and `-Z` (`factor_ec.cpp` =
 `factor.cpp` + `factor_ec.patch`).
 
+## 3.02 (tsfactor round 12)
+
+`-h`, `--help` and `-?` print the usage text (exit status 0); before, only a
+command line without `r` did (as factor.cpp).  Nothing else changed.
+factor_ec is kept as the link to factor.cpp; production CPU runs use
+tsfactor_cpu.
+
 ## What changed in 3.01 (round 6)
 
 factor_modified 2.02 (2026-08-30) merged in, without its whitespace changes:

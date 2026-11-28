@@ -1,0 +1,64 @@
+$ ./tsfactor_gpu 136279841 /tmp/one.txt --skip 262
+ --gpu-gcd --gcd-threads 1 \
+        --pend-max 1 -v -v -v --no-ckpt --out r8
+tsfactor_gpu round 12 (GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to r8.ec.log
+hint: with --gcd-threads 1, --pend-max 2 lets the scan run one interval
+ahead of the single GCD worker at no extra CPU cost
+1 survivors from /tmp/one.txt
+GPU squaring kernel: k4 0.128 ms (fused 0.229, k2 0.128, k8 0.141; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.0 ms
+  fused tlv=2 blv=2 maxch=off           197.2 ms
+  fused tlv=2 blv=3 maxch=off           195.5 ms
+  fused tlv=2 blv=4 maxch=off           205.4 ms
+  fused tlv=3 blv=2 maxch=off           152.1 ms
+  fused tlv=3 blv=3 maxch=off           151.0 ms
+  fused tlv=3 blv=4 maxch=off           160.6 ms
+  fused tlv=4 blv=2 maxch=off           282.6 ms
+  fused tlv=4 blv=3 maxch=off           281.1 ms
+  fused tlv=4 blv=4 maxch=off           290.9 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 228.4 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table snapshot 682 MB each, up to 3 kept (--hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 skip=262 m=42 gcd-threads=1 pend-max=1
+== s=12337659 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.836069
+Current q 19
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 263..1060:
+   squares/products took 8.3 (wct 8.3), per term 0.010 (wct 0.010)
+   [components cumulative: sq 3.8  horner 0.0  mul 4.3]
+   gcd 263..1060 took 18.094662
+Current q 42
+   [schedule G 1746 degrees: gcd 18.1 s, 10.36 ms/degree]
+Interval 1061..2824:
+   squares/products took 18.4 (wct 18.4), per term 0.010 (wct 0.010)
+   [components cumulative: sq 12.3  horner 0.1  mul 14.0]
+   gcd 1061..2824 took 17.231602
+Current q 70
+   [schedule G 1707 degrees: gcd 17.7 s, 10.39 ms/degree]
+Interval 2825..5764:
+   squares/products took 30.6 (wct 30.6), per term 0.010 (wct 0.010)
+   [components cumulative: sq 26.4  horner 0.3  mul 30.2]
+   gcd 2825..5764 took 17.882043
+Current q 101
+   [schedule G 1712 degrees: gcd 17.8 s, 10.40 ms/degree]
+Interval 5765..10006:
+   squares/products took 44.1 (wct 44.1), per term 0.010 (wct 0.010)
+   [components cumulative: sq 46.8  horner 0.4  mul 53.4]
+   gcd 5765..10006 took 18.292282  ** HIT **
+CanZass took 0.000001, total degree 5816, small degree 5816
+12337659 5816 p11a...
+== s=12337659 done in 175.8 s (9744 degrees) ==
+error checking: 232 blocks and 35 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 4 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
+
+# Result for s=12337659 matches previous results from earlier versions

@@ -1,0 +1,27 @@
+mersenne_trinomial.py at r = 4423 (4423_05.survivors.txt = tsfactor/tests/surv4423.txt, k = 5)
+config: m 6, q 5 (maxd 35), batchsize 20, instances 2
+
+== CPU stage, tsfactor_cpu (run/):
+ 104 run/results.txt
+  17 run/remnants.txt
+ 121 total
+12 u35
+54 u35
+75 u35
+== CPU stage, factor_ec (run2/, --cpu-program factor_ec):
+ 104 run2/results.txt
+  17 run2/remnants.txt
+ 121 total
+results.txt identical
+remnants.txt identical
+== GPU stage (--tsfactor, emulated tsfactor_gpu) on run/:
+Notice: Using k=5 from 4423_05.survivors.txt
+Notice: Processing 17 remnants known clear to degree 35
+17 survivors from /dev/stdin
+GPU squaring kernel: k2 0.001 ms (fused 0.002, k4 0.001, k8 0.001; --sq-kernel to choose)
+done: 14 found, 0 u
+Notice: Using k=5 from 4423_05.survivors.txt
+Notice: Remaining survivors set is empty.
+results.txt + remnants.results.txt == tsfactor_cpu full scan (ref.results.txt)
+
+== rerun with the final script (run3/): CPU stage identical to factor_ec's (run2/), CPU + GPU stage == full scan

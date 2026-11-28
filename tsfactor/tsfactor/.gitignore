@@ -1,4 +1,5 @@
 tsfactor
+tsfactor_gpu
 tsfactor_cpu
 gcdbench
 gcdstress

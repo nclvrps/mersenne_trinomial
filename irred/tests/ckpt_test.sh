@@ -1,9 +1,9 @@
 #!/bin/bash
 # Checkpoint, resume, signal, --stop-after and version-1 tests.
-# usage: tests/ckpt_test.sh path/to/irred path/to/irred020
+# usage: tests/ckpt_test.sh path/to/irred_cpu path/to/irred020
 # (irred020 = irred 0.20, which writes the version 1 checkpoints that 0.22
 # must refuse to overwrite)
-B=$(readlink -f ${1:-build/irred}); OLD=$(readlink -f ${2:-build/irred020})
+B=$(readlink -f ${1:-build/irred_cpu}); OLD=$(readlink -f ${2:-build/irred020})
 W=$(mktemp -d /tmp/irred_ckpt_XXXX); cd $W
 R=1398269; S=300001; F=irred_r${R}_s${S}
 pass=0; failn=0

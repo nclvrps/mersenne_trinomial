@@ -78,14 +78,16 @@ coarse_sieve_prof: coarse_sieve.cu gf2_wide_field.h gf2_wide_setup.h gf2_dlog.h
 	$(NVCC) $(NVFLAGS) -std=c++17 -DCOARSE_PHASE_TIMING $(INC) -o $@ $< -Xcompiler -pthread
 
 # Functional single-threaded CPU emulation of the CUDA programs (no GPU
-# needed): kernel launches become sequential loops via cuda_emul.h.
+# needed): kernel launches become sequential loops via cuda_emul.h
+# (round 12: in the top-level include/, shared with tsfactor and irred).
 # Useful for validating changes before spending GPU time.
+SHARED = ../../include
 SEDLAUNCH = sed -E 's/([A-Za-z_][A-Za-z0-9_]*)<<<([^>]*)>>>/EMUL_LAUNCH(\1, \2)/g; s/__device__ __forceinline__/static inline/'
 
 emul-%:
 	mkdir -p build_emul
 	for h in gf2_small_field.h gf2_field_setup.h gf2_cantor_core.h gf2_cantor_engine.h cuda_emul.h; do \
-	  cp $$(ls common/$$h 2>/dev/null || ls $$h) build_emul/; done
+	  cp $$(ls common/$$h 2>/dev/null || ls $$h 2>/dev/null || ls $(SHARED)/$$h) build_emul/; done
 	$(SEDLAUNCH) $$(ls common/gf2_cantor_cuda.h 2>/dev/null || ls gf2_cantor_cuda.h) > build_emul/gf2_cantor_cuda.h
 	$(SEDLAUNCH) $$(ls common/gf2_trinomial_cuda.h 2>/dev/null || ls gf2_trinomial_cuda.h) > build_emul/gf2_trinomial_cuda.h
 	printf '#pragma once\n#include "cuda_emul.h"\n' > build_emul/cuda_runtime.h
@@ -96,7 +98,7 @@ emul-%:
 emul-coarse_sieve:
 	mkdir -p build_emul
 	for h in gf2_wide_field.h gf2_wide_setup.h gf2_dlog.h cuda_emul.h; do \
-	  cp $$(ls common/$$h 2>/dev/null || ls $$h) build_emul/; done
+	  cp $$(ls common/$$h 2>/dev/null || ls $$h 2>/dev/null || ls $(SHARED)/$$h) build_emul/; done
 	printf '#pragma once\n#include "cuda_emul.h"\n' > build_emul/cuda_runtime.h
 	$(SEDLAUNCH) $$(find . sieve -maxdepth 1 -name 'coarse_sieve.cu' 2>/dev/null | head -1) > build_emul/coarse_sieve.cpp
 	$(CXX) $(CXXFLAGS) -std=c++17 -x c++ -Ibuild_emul -pthread -o build_emul/coarse_sieve build_emul/coarse_sieve.cpp

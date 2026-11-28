@@ -1,15 +1,16 @@
 /* irred.c                                      irred version forked from 3.15
 
 ***********************************************************
-Version 0.23 of forked version (2026):
+Version 0.24 of forked version (2026):
     https://github.com/nclvrps/mersenne_trinomial irred subdirectory
 
 This version includes Gerbicz-style error checking,
 and includes checkpointing and resuming from checkpoint after interruption.
 
-Two builds from this file: irred (CPU only; needs only a C compiler) and
-irred_gpu (this file compiled with -DIRRED_GPU, plus irred_gpu.cu: the
+Two builds from this file: irred_cpu (CPU only; needs only a C compiler)
+and irred_gpu (this file compiled with -DIRRED_GPU, plus irred_gpu.cu: the
 squarings run on an NVIDIA GPU, everything else is the same program).
+(Before 0.24 the CPU build was called irred.)
 
 A 64-bit hexadecimal residue is printed if the trinomial is not
 irreducible (version 0.14 and earlier printed only the low 32 bits;
@@ -73,7 +74,7 @@ Author: Richard P. Brent (rpb@comlab.ox.ac.uk)
 Dates:  20000528..20030328 (version 3.15)
 
 Author: Gord Palameta (for copyright purposes; actually Claude AI)
-Dates:  May to November 2026 (versions 0.14 to 0.23 of forked version)
+Dates:  May to November 2026 (versions 0.14 to 0.24 of forked version)
 
 Summary:
 
@@ -110,7 +111,8 @@ Restrictions, Assumptions and Limitations:
    can not complete the primitivity test without factoring 2^r-1.)
 
 Usage:
-        irred [options] r s
+        irred_cpu [options] r s     (the CPU build)
+        irred_gpu [options] r s     (the GPU build)
 
         Tests x^r + x^s + 1.  Options (anywhere on the command line):
 
@@ -335,13 +337,21 @@ Comments on different versions:
       - ref_square takes the middle exponent as an argument; the selftest
         also checks its known results against a reference chain
 
+    Forked version 0.24 (2026-11-28):
+      - the CPU build is now called irred_cpu (the GPU build irred_gpu;
+        tsfactor's are tsfactor_cpu and tsfactor_gpu)
+      - gf2_trin_sqr.cuh moved to the top-level include/ directory, shared
+        with tsfactor_gpu; its wide kernels mask the two rare terms so that
+        the words after a polynomial need not be zero
+      - check failures provoked on purpose (--selftest, --ec-fault) say so
+
 Compile with, e.g.,
-        gcc -O3 -march=native -fopenmp -o irred irred.c -lm
+        gcc -O3 -march=native -fopenmp -o irred_cpu irred.c -lm
 (-fopenmp only matters for --threads; without it the program is the same,
 single-threaded.)  The GPU build: make gpu (see the Makefile), i.e.
         gcc -O3 -march=native -fopenmp -DIRRED_GPU -c -o irred_gpu.o irred.c
-        nvcc -O3 -arch=native -o irred_gpu irred_gpu.cu irred_gpu.o \
-             -lm -Xcompiler -fopenmp
+        nvcc -O3 -arch=native -I../include -o irred_gpu irred_gpu.cu \
+             irred_gpu.o -lm -Xcompiler -fopenmp
 */
 
 #define _GNU_SOURCE
@@ -364,8 +374,8 @@ single-threaded.)  The GPU build: make gpu (see the Makefile), i.e.
 #include <omp.h>
 #endif
 
-#define IRRED_VERSION "0.23"
-#define IRRED_DATE    "20261127"
+#define IRRED_VERSION "0.24"
+#define IRRED_DATE    "20261128"
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #define HAVE_X86_SIMD 1
@@ -1660,8 +1670,11 @@ static int run_test(uint64_t *buf[2], uint64_t k0, long progress,
       ecs.failures++;
       fails_here++;
       printf("ERROR CHECK FAILED for squarings %" PRIu64 "..%" PRIu64
-             " (%ld blocks of %ld): hardware or software fault; %s\n",
+             " (%ld blocks of %ld): %s; %s\n",
              kv + 1, k, nblk, Lw,
+             fault_site >= 0 ? "a fault injected on purpose (--selftest or "
+                               "--ec-fault): expected"
+                             : "hardware or software fault",
              fails_here > ec_retries ? "giving up" : "redoing them");
       if (fails_here > ec_retries) {
         printf("The check failed %d times in a row at the same point: "
@@ -2048,7 +2061,11 @@ static int selftest(void)
 static void usage(FILE *f)
   {
   fprintf(f,
-    "Usage: irred [options] r s\n"
+#ifdef IRRED_GPU
+    "Usage: irred_gpu [options] r s\n"
+#else
+    "Usage: irred_cpu [options] r s\n"
+#endif
     "  Tests x^r + x^s + 1 over GF(2) for irreducibility.\n"
     "Options:\n"
     "  -v, --verbose              more informative output\n"
@@ -2291,7 +2308,7 @@ int main(int argc, char *argv[])
 #ifdef IRRED_GPU
          use_gpu ? ", GPU build" : ", GPU build running on the CPU"
 #else
-         ""
+         ", CPU build"
 #endif
          );
 

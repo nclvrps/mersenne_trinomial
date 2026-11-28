@@ -1,14 +1,14 @@
 # irred Makefile.  Everything builds into build/.
 #
-#   make            irred (native) + the test programs, and irred_gpu when
-#                   nvcc is found (make gpu NVCC=/path/to/nvcc otherwise)
+#   make            irred_cpu (native) + the test programs, and irred_gpu
+#                   when nvcc is found (make gpu NVCC=/path/to/nvcc otherwise)
 #   make gpu        irred_gpu: the same program with the GPU backend
 #   make emul       irred_gpu_emul: irred_gpu under the CUDA emulation
 #                   (kernels run as loops on the CPU; no GPU needed)
 #   make gputest    tests/gpu_test.sh on irred_gpu (GPU_BIN=... to choose)
 #   make emultest   tests/gpu_test.sh on irred_gpu_emul
 #   make test       all the CPU tests below (a few minutes)
-#   make selftest   irred --selftest for every build
+#   make selftest   irred_cpu --selftest for every CPU build
 #   make cmp        compare every build with the naive reference (many r, s)
 #   make sweep      exhaustive fault-injection sweep
 #   make ckpt       checkpoint / resume / signal / --stop-after tests, and
@@ -25,11 +25,12 @@ WARN    = -Wall -Wextra
 B       = build
 NVCC    ?= nvcc
 NVFLAGS ?= -O3 -arch=native
-# cuda_emul.h (the CUDA emulation) lives with tsfactor
-EMUL_H  ?= ../tsfactor/tsfactor/cuda_emul.h
+# headers shared with tsfactor (gf2_trin_sqr.cuh, cuda_emul.h)
+INC     = ../include
+EMUL_H  ?= $(INC)/cuda_emul.h
 HAVE_NVCC := $(shell command -v $(NVCC) >/dev/null 2>&1 && echo 1)
 
-CPU_ALL = $(B)/irred $(B)/irred_generic $(B)/irred_asan $(B)/ref $(B)/irred315 $(B)/irred020
+CPU_ALL = $(B)/irred_cpu $(B)/irred_cpu_generic $(B)/irred_cpu_asan $(B)/ref $(B)/irred315 $(B)/irred020
 
 all: $(CPU_ALL) $(if $(HAVE_NVCC),gpu,nocuda)
 
@@ -40,15 +41,15 @@ $(B):
 	mkdir -p $(B)
 
 # production build
-$(B)/irred: irred/irred.c | $(B)
+$(B)/irred_cpu: irred/irred.c | $(B)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $< -lm
 
 # no -march: the run-time dispatch must still pick AVX2/AVX-512 code
-$(B)/irred_generic: irred/irred.c | $(B)
+$(B)/irred_cpu_generic: irred/irred.c | $(B)
 	$(CC) -O3 -fopenmp $(WARN) -o $@ $< -lm
 
 # address + undefined-behaviour sanitizers
-$(B)/irred_asan: irred/irred.c | $(B)
+$(B)/irred_cpu_asan: irred/irred.c | $(B)
 	$(CC) -O1 -g -fopenmp -fsanitize=address,undefined -fno-sanitize-recover=all \
 	    -fno-omit-frame-pointer -o $@ $< -lm
 
@@ -76,47 +77,51 @@ gpu: $(B)/irred_gpu
 $(B)/irred_gpu.o: irred/irred.c | $(B)
 	$(CC) $(CFLAGS) $(WARN) -DIRRED_GPU -c -o $@ $<
 
-$(B)/irred_gpu: $(B)/irred_gpu.o irred/irred_gpu.cu irred/gf2_trin_sqr.cuh
-	$(NVCC) $(NVFLAGS) -Iirred -o $@ irred/irred_gpu.cu $(B)/irred_gpu.o \
+$(B)/irred_gpu: $(B)/irred_gpu.o irred/irred_gpu.cu $(INC)/gf2_trin_sqr.cuh
+	$(NVCC) $(NVFLAGS) -I$(INC) -o $@ irred/irred_gpu.cu $(B)/irred_gpu.o \
 	    -lm -Xcompiler -fopenmp
 
 # the same under the CUDA emulation (g++ only)
 emul: $(B)/irred_gpu_emul
 
-$(B)/irred_gpu_emul.o: irred/irred_gpu.cu irred/gf2_trin_sqr.cuh $(EMUL_H) | $(B)
-	$(CXX) -O2 -march=native $(WARN) -x c++ -DIRRED_EMUL -Iirred \
+$(B)/irred_gpu_emul.o: irred/irred_gpu.cu $(INC)/gf2_trin_sqr.cuh $(EMUL_H) | $(B)
+	$(CXX) -O2 -march=native $(WARN) -x c++ -DIRRED_EMUL -I$(INC) \
 	    -I$(dir $(EMUL_H)) -c -o $@ irred/irred_gpu.cu
 
 $(B)/irred_gpu_emul: $(B)/irred_gpu.o $(B)/irred_gpu_emul.o
 	$(CXX) -fopenmp -o $@ $^ -lm
 
-gputest: $(B)/irred $(B)/ref
-	tests/gpu_test.sh $(or $(GPU_BIN),$(B)/irred_gpu) $(B)
+# the GPU sweeps take one process per injected fault (~1 s each with CUDA's
+# start-up), so gputest samples every SWEEP_STEP-th fault; SWEEP_STEP=1 for
+# all of them (a few hours).  The emulated build is fast to start: all.
+SWEEP_STEP ?= 29
+gputest: $(B)/irred_cpu $(B)/ref
+	tests/gpu_test.sh $(or $(GPU_BIN),$(B)/irred_gpu) $(B) --sweep-step $(SWEEP_STEP)
 
-emultest: $(B)/irred_gpu_emul $(B)/irred $(B)/ref
-	tests/gpu_test.sh $(B)/irred_gpu_emul $(B)
+emultest: $(B)/irred_gpu_emul $(B)/irred_cpu $(B)/ref
+	tests/gpu_test.sh $(B)/irred_gpu_emul $(B) --sweep-step 1
 
-selftest: $(B)/irred $(B)/irred_generic $(B)/irred_asan
-	$(B)/irred --selftest | tail -1
-	$(B)/irred --selftest --isa avx2 | tail -1
-	$(B)/irred --selftest --isa generic | tail -1
-	$(B)/irred --selftest --nt | tail -1
-	$(B)/irred_generic --selftest | tail -1
-	$(B)/irred_asan --selftest | tail -1
-	$(B)/irred --selftest --threads 2 | tail -1
-	$(B)/irred_asan --selftest --threads 3 | tail -1
+selftest: $(B)/irred_cpu $(B)/irred_cpu_generic $(B)/irred_cpu_asan
+	$(B)/irred_cpu --selftest | tail -1
+	$(B)/irred_cpu --selftest --isa avx2 | tail -1
+	$(B)/irred_cpu --selftest --isa generic | tail -1
+	$(B)/irred_cpu --selftest --nt | tail -1
+	$(B)/irred_cpu_generic --selftest | tail -1
+	$(B)/irred_cpu_asan --selftest | tail -1
+	$(B)/irred_cpu --selftest --threads 2 | tail -1
+	$(B)/irred_cpu_asan --selftest --threads 3 | tail -1
 
 cmp: all
 	tests/cmp.sh $(B)
 
-sweep: $(B)/irred
-	tests/ec_sweep_all.sh $(B)/irred
+sweep: $(B)/irred_cpu
+	tests/ec_sweep_all.sh $(B)/irred_cpu
 
-ckpt: $(B)/irred $(B)/irred020
-	tests/ckpt_test.sh $(B)/irred $(B)/irred020
+ckpt: $(B)/irred_cpu $(B)/irred020
+	tests/ckpt_test.sh $(B)/irred_cpu $(B)/irred020
 
-bench: $(B)/irred
-	tests/bench.sh $(B)/irred
+bench: $(B)/irred_cpu
+	tests/bench.sh $(B)/irred_cpu
 
 bug014: $(B)/ref
 	tests/bug014_test.sh
