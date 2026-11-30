@@ -1,184 +1,111 @@
 ## Overview ##
 
-This repository contains programs that find smallest polynomial factors (if they exist) for trinomials over GF(2).
+This repository contains programs
+that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prime *r*) over GF(2) for polynomial factors and irreducibility.
 
-These are "vibe-coded" AI-written programs that use CUDA to run on GPUs with greater throughput than the longstanding CPU-based **factor** program
-that has been used so far for this purpose. Reassuringly, the factors they produce are very quickly verified as valid by the longstanding **check-ntl** program.
+* **coarse_sieve**: for a given *r*, finds all smallest factors of degree *M* or less, globally across all *s*. Currently *M*&nbsp;=&nbsp;55 is feasible.
+* **tsfactor_cpu, tsfactor_gpu**: for a given *r* and a list of *s*, exhaustively search for the smallest factor of each trinomial.
+* **irred_cpu, irred_gpu**: for a given *r* and *s*, determine whether the trinomial is irreducible.
+If not, the least-significant 16&nbsp;hex digits of the residue are output.
+* **check_ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
+* **factor_ec** (superseded by tsfactor_cpu)
 
-(Note: **factor** here should not be confused with the GNU coreutils utility of the same name, which finds factors of integers)
+The polynomial factors are recorded in the same format that Brent et al. used
+in their [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.html).
 
-The programs in this repository, as well as the **factor** program itself, make use of the NTL and GF2X libraries (which in turn rely on the GMP library).
+## Mersenne primes ##
 
-(Note: it is really necessary to compile GF2X from source and tune it.
-For example, on Ubuntu 26.04, running the **factor** program with the shared library installed by the libgf2x-dev package
-made runtimes an order of magnitude slower for trinomials of degree 136279841 when running on a c2-standard-4 instance in the Google Cloud).
+These programs, especially the GPU variants, are considerably faster than the programs used in 2016 and earlier by Brent et al.
+to test trinomials where *r* is the degree of a Mersenne prime. They also incorporate Gerbicz-style error checking
+and the ability to resume from a checkpoint after interruption.
+
+See Richard Brent's [Search for Primitive Trinomials](https://maths-people.anu.edu.au/~brent/trinom.html) page
+and [arXiv:1605.09213 [math.NT]](https://arxiv.org/abs/1605.09213).
+
+Brent et al. did not test the current record Mersenne prime of degree 136279841, which was only discovered in 2024.
+The programs in this repository are currently being used to do so.
+
+On November 20, 2026 it was found that x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 is primitive
+for *r*&nbsp;=&nbsp;136279841 and *s*&nbsp;=&nbsp;12338357.
+The search continues.
+
+## Acknowledgements ##
+
+Most of the above programs were written entirely by Claude AI. The exceptions below were modified by Claude:
+* **irred_cpu** is a modified version of Richard Brent's irred.c program.
+* **factor_ec** is a modified version of the factor.cpp program from the GF2X library's apps subdirectory.
+
+**check_ntl** is a very slightly modified copy of Richard Brent's original check_ntl.c program.
+
+Most of these programs (except **verify_gf2_trinomial.py**) use the NTL and GF2X libraries.
+
+For performance reasons it is *crucial* to compile those libraries yourself.
+Simply installing the package libgf2x-dev for Ubuntu results in a severe slowdown, by orders of magnitude.
+
+The **libmisc** subdirectory contains tips for compiling the NTL, GF2X, and GMP libraries
+and some small patches to enable tuning GF2X properly.
+These tips are specific to Ubuntu 26.04, but may be helpful for other Linux distributions.
+
+In the course of its work, Claude was directed to examine the source code of the GF2X and NTL libraries.
+The programs in this repository use the same GPL v3 license as GF2X; the NTL library uses LGPL v2.1
 
 ## Background ##
 
-In GF(2) the coefficients of all terms of all polynomials are either 0 or 1.
-
 If a polynomial has no factors, it is *irreducible*.
 If *r* is the exponent of a Mersenne prime,
-then irreducible trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) are in fact primitive.
-See Richard Brent's [Search for Primitive Trinomials](https://maths-people.anu.edu.au/~brent/trinom.html) page.
+then irreducible trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) are in fact *primitive*.
 
-In 2016 and earlier,
-Brent et al. generated [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.html)
-that recorded the polynomial of smallest degree that divides x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2)
-for all *r* corresponding to exponents of Mersenne primes known at that time for which *r*&nbsp;≡&nbsp;±1&nbsp;(mod&nbsp;8),
-and over the full range of *s* values, finding a number of primitive trinomials in the process.
-See for example: [arXiv:1605.09213 [math.NT]](https://arxiv.org/abs/1605.09213)
+By Swan's theorem, if *r*&nbsp;=&nbsp;±3&nbsp;(mod&nbsp;8), then the trinomial will have an odd number of factors iff *s*&nbsp;=&nbsp;2.
+So only the trinomial having *s*&nbsp;=&nbsp;2 could be irreducible, and testing is trivial.
+Such *r* include 77232917 and 82589933, which are the degrees of Mersenne primes discovered in 2017 and 2018.
 
-As of this writing, the largest known Mersenne prime is 2<sup>136279841</sup>&nbsp;−&nbsp;1, discovered in 2024.
+By contrast, if *r*&nbsp;=&nbsp;±1&nbsp;(mod&nbsp;8), then the situation is the opposite:
+the trinomial will have an odd number of factors iff *s*&nbsp;≠&nbsp;2.
+So all trinomials having *s*&nbsp;≠&nbsp;2 could potentially be irreducible.
+Such *r* include 74207281 and 136279841, which are the degrees of Mersenne primes discovered in 2016 and 2024.
 
-We seek to generate a certificate file for *r*&nbsp;=&nbsp;136279841
+Since x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 is irreducible iff x<sup>r</sup>&nbsp;+ x<sup>r−s</sup>&nbsp;+&nbsp;1 is irreducible,
+we only need to test *s* from 1 through ⌊*r*/2⌋, skipping *s*&nbsp;=&nbsp;2 if desired.
+
+Since the number of factors of each non-irreducible trinomial will be at least three,
+then for eligible&nbsp;*s* we only need to search for factors up to degree ⌊*r*/3⌋ or less.
+
+In GF(2) the coefficient of each polynomial term is either 0 or 1.
+So a polynomial of degree *d* can be recorded very compactly as a binary bitmask of *d+1* bits,
+which can be written conveniently as a hexadecimal number.
+
+For example, x<sup>136279841</sup>&nbsp;+ x<sup>3</sup>&nbsp;+&nbsp;1
+in GF(2) has the factor
+x<sup>8</sup>&nbsp;+ x<sup>7</sup>&nbsp;+ x<sup>5</sup>&nbsp;+ x<sup>3</sup>&nbsp;+&nbsp;1,
+so the bitmask of coefficients is 1&thinsp;1010&thinsp;1001, which is hexadecimal `1a9`.
+This factor of degree&nbsp;8 for *s*&nbsp;=&nbsp;3 is recorded in the certificate file as the line:
+`3 8 p1a9`
+
+By contrast, for *r*&nbsp;=&nbsp;136279841 and *s*&nbsp;=&nbsp;843, the smallest factor in GF(2) is of degree 7139.
+If we searched fruitlessly up to degree 4000, this would be recorded in the certificate file as the line:
+`843 u4000`
+
+In practice, it is perfectly feasible to find factors for all non-irreducible trinomials, and Brent et al. did so.
+Any `u` lines are therefore just interim results pending a deeper search.
+
+Note that if a trinomial has two or more factors of the same degree *d*,
+then the terms of lower degree *d−1* etc. are the tiebreakers in determining the smallest factor.
+For example, if a factor x<sup>8</sup>&nbsp;+ x<sup>6</sup>&nbsp;+&nbsp;... existed,
+it would be considered smaller than x<sup>8</sup>&nbsp;+ x<sup>7</sup>&nbsp;+&nbsp;..., and so on.
 
 ## Theory and empirical observations ##
 
-For any given&nbsp;*r* they investigated,
-Brent et al. found between zero to five values of&nbsp;*s* such that x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) is a primitive trinomial.
+Brent et al. found between zero to five values of&nbsp;*s* such that x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) is a primitive trinomial,
+for *r* being the degree of a Mersenne prime having *r*&nbsp;=&nbsp;±1&nbsp;(mod&nbsp;8).
 
-By symmetry between x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 and x<sup>r</sup>&nbsp;+ x<sup>r−s</sup>&nbsp;+&nbsp;1,
-we (and they) only consider the range 1&nbsp;&le; *s*&nbsp;&le; floor(*r*/2)&nbsp;=&nbsp;68139920
-
-By Swan's theorem, if *r* is an odd prime and *r*&nbsp;≠&nbsp;±1&nbsp;(mod&nbsp;8), then the only value of *s* that could produce a primitive trinomial is *s*&nbsp;=&nbsp;2,
-and the search is trivial. For all other values of *s*, x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) has an even number of factors,
-and therefore at least two of them.
-
-By contrast, if *r* is an odd prime and *r*&nbsp;=&nbsp;±1&nbsp;(mod&nbsp;8), then the only value of *s* that cannot produce a primitive trinomial is *s*&nbsp;=&nbsp;2.
-For all other values of *s*, x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) has an odd number of factors,
-and therefore it is either irreducible or it has at least three factors.
-
-Therefore, for the non-trivial case where prime *r*&nbsp;=&nbsp;±1&nbsp;(mod&nbsp;8),
-when *s*&nbsp;≠&nbsp;2 we only need to search for polynomial factors of degree *d* such that 2&nbsp;&le;&nbsp;*d*&nbsp;&le;&nbsp;floor(*r*/3)&nbsp;=&nbsp;45426613.
-If *s*&nbsp;=&nbsp;2, then the search needs to go up to *d*&nbsp;&le;&nbsp;floor(*r*/2)&nbsp;=&nbsp;68139920,
-although we need not bother if we only care about finding primitive polynomials.
-
-In practice, pathologically large factors are extremely rare, and factors of small degree are very common.
+The search is made easier by the fact that pathologically large factors are extremely rare, and factors of small degree are very common.
+For example, when tallied over the complete range of&nbsp;*s*,
+one-third of the trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) have a factor of degree&nbsp;2.
 
 From the [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.html) generated by Brent et al.,
 we empirically observe that the histogram probabilities for occurrence of&nbsp;*d* as the degree of the smallest factor
-follow the same pattern regardless of which Mersenne prime exponent is chosen for&nbsp;*r*.
-When tallied over the complete range of&nbsp;*s*,
-fully one-third of the trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 over GF(2) have a factor of degree&nbsp;2,
-and some other values of p(*d*) for smallest-factor degree&nbsp;*d* are as follows:
+follow the same overall pattern and same asymptotic behavior regardless of which Mersenne prime exponent is chosen for&nbsp;*r*.
 
-* p(2) = 1/3 = 3255/9765
-* p(3) = 4/21 = 1860/9765
-* p(4) = 2/21 = 930/9765
-* p(5) = 16/217 = 720/9765
-* p(6) = 400/9765
-
-Interestingly, 9765&nbsp;= 3 × 7 × 15 × 31, the product of 2<sup>p</sup>&minus;1 for p&nbsp;=&nbsp;2,&nbsp;3,&nbsp;4,&nbsp;5
-
-This is not strictly monotonic, since we also find that p(9)&nbsp;>&nbsp;p(8)
-
-For larger *d*, we empirically observe that the histogram probability is asymptotically fit by the curve p(*d*)&nbsp;=&nbsp;*C*&nbsp;/&nbsp;*d*<sup>2</sup>,
+For larger *d*, the asymptotic probabilities fit the curve p(*d*)&nbsp;=&nbsp;*C*&nbsp;/&nbsp;*d*<sup>2</sup>,
 where the constant *C* is close to 16/9.
-
-## Certificates ##
-
-The [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.html) of Brent et al. established the following conventional format which we also use:
-
-Almost every line is of the format:<br>
-s d `p`&lt;bitmask&gt;<br>
-where &lt;bitmask&gt; is a string of lowercase hexadecimal digits
-that represent the coefficients of the smallest polynomial over GF(2) that factors x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1,
-and *d* is the degree of that polynomial. Therefore the binary bitmask encoded by the hexadecimal number is always of size d+1 bits.
-
-For example, for *r*&nbsp;=&nbsp;136279841, the line<br>
-`33 5 p29`<br>
-means that x<sup>136279841</sup>&nbsp;+ x<sup>33</sup>&nbsp;+&nbsp;1 over GF(2) has a degree-5 factor
-whose coefficients are given by hexadecimal 29 or the binary bitmask 101001 of length 5+1,
-namely x<sup>5</sup>&nbsp;+&nbsp;x<sup>3</sup>&nbsp;+&nbsp;1
-
-A very small number of lines will instead have the format:<br>
-s `primitive`<br>
-when there are no factors, or:<br>
-s `u`<br>
-when a search was terminated prior to finding a factor, but it has not been confirmed that there are no factors.
-
-For each *s*, only the polynomial factor of smallest degree is recorded. If there are two or more factors of the same degree,
-then tiebreaks are settled by lexicographically comparing the hexadecimal strings.
-In practice this means that, for example, if x<sup>5</sup>&nbsp;+ x<sup>4</sup>&nbsp;+&nbsp;… and x<sup>5</sup>&nbsp;+ x<sup>3</sup>&nbsp;+&nbsp;… are both factors,
-then the latter is considered "smaller" and is chosen.
-
-These certificates can be verified by the C program **check-ntl** that is linked at Brent's website, proving that the factors found are valid.
-This program uses the NTL and GF2X libraries to verify all the millions of lines of a certificate file very quickly.
-
-This repository also contains **verify_gf2_trinomial.py**, a Python script that uses only GMP via the gmpy2 package, but does not use the NTL or GF2X libraries.
-It does an independent double-check that the factors in a certificate file are indeed valid, using slow but "obviously correct" algorithms.
-It generally takes a couple of days to do what **check-ntl** does in a couple of minutes.
-It has already been used to re-verify all of the certificate files of Brent et al.
-
-## Programs ##
-
-The programs can be used as follows:
-* **coarse_sieve_wide** finds all factors of degree M or less globally across the entire range of s in a single run.
-It is run iteratively, with the survivors of a degree-M run being used as input to the degree-M+1 run.
-This only needs to be done once by one well-equipped person, since the feasibility of large M depends on the amount of GPU memory available.
-At the moment, degree 37 has been achieved: the incremental run from degree 36 to 37 took about 38 hours on a T4 with 16 GB.
-* **factor** (the previously existing CPU-based program used by Brent et al.) can then be used with `-skip M` and `-maxd N` command-line settings
-to perform a single cycle of squares/products and GCD.
-Note that **factor** enters a special mode if the `-s0` parameter is greater than the `-s1` parameter:
-it ignores them both and simply reads s values from standard input instead.
-* **tsfactor** is then used to find the smallest factor for any value of *s* that survived the preliminary **coarse_sieve_wide** and **factor** filters.
-
-All of these programs are licensed under GPL 3.0
-
-# VERY preliminary and minimal instructions:
-
-The programs are not yet finalized, since additional optimizations are being attempted.
-
-## global coarse sieve
-
-`make coarse_sieve coarse_sieve_wide`
-
-* This program needs a GPU
-* The difference between coarse_sieve and coarse_sieve_wide is internal word sizes being 32-bit or 64-bit
-* (In practice it needs to go to coarse_sieve_wide relatively soon)
-
-`./coarse_sieve 136279841 29 out29`<br>
-`./coarse_sieve_wide 136279841 30 out30 --min-depth 30 --load-survivors out29.survivors.txt`<br>
-`./coarse_sieve_wide 136279841 31 out31 --min-depth 31 --load-survivors out30.survivors.txt`
-
-and so on iteratively until the runtime becomes prohibitive on the current GPU (works better if there is a lot of GPU memory)
-
-Each iteration creates outNN.survivors.txt and outNN.found.cert, and reads the survivors file created by the previous iteration.
-
-If multiple GPUs are present, it should use them all (but this is not yet tested).
-
-**Note:** These files only need to be generated once by one very well-equipped person to as high a degree as possible,
-and then shared with everyone else.
-I myself have reached NN=37 in 40 hours on an NVIDIA T4. It should be possible to do considerably better with more GPU memory.
-
-## processing survivors of the sieve
-
-`make tsfactor`
-
-* This program needs a GPU
-* (might not run well or at all in the cloud because of heavy data traffic between CPU and GPU)
-* (for example: zero throughput on a T4 in the cloud)
-* (works OK on a home PC with graphics card using a standard PCIe connection)
-* (might work in the cloud if the GPU has a high-bandwidth NVLink connection, but this has not been tested)
-
-`./tsfactor 136279841 out31.survivors.txt --skip 31 --f 1 --out MYDATA --ckpt-mins 20 --gcd-threads 1 --pend-max 1 -v -v -v`
-
-The above example assumes that the highest available outNN.survivors.txt file was done up to degree 31. In practice it will be a lot higher.
-
-* It writes certificate data to a file called MYDATA.results.txt, and writes verbose logging data to the terminal (stdout).
-* It writes checkpoint files every 20 minutes. These are very large. They preserve data and allow resumption after interruption.
-* If there is a high-bandwidth (NVLink) connection, it may make sense to increase the --gcd-threads parameter. But it doesn't help on a home PC.
-* If --pend-max is more than 1 (and the default is 4!), it will speculatively do squares/products steps ahead of time, but...
-this will most often just wastefully burn a lot of energy and overuse the GPU to create data that just gets thrown away.
-
-## validating polynomial factors
-
-`make -f Makefile.extra check-ntl`
-
-This is just a copy of Richard Brent's check-ntl program from https://maths-people.anu.edu.au/~brent/trinom.html provided for convenience
-
-`cat out31.found.cert | ./check-ntl 136279841`<br>
-`cat MYDATA.results.txt | ./check-ntl 136279841`
-
-(this verifies that the polynomial factors generated are valid)
+Knowing this curve helps shape the intervals of *d* used by the factor search.
