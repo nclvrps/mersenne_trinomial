@@ -5,6 +5,8 @@
 #   ./ts_ckpt10.sh TSFACTOR [OTHER_BUILD]
 #
 #   TSFACTOR     tsfactor_gpu or tsfactor_cpu (either build)
+#
+# Round 13 added 1b: a checkpoint of an s already in the results file.
 #   OTHER_BUILD  optional: the other build.  Then a checkpoint written by
 #                one is resumed by the other (the tuning fingerprint
 #                differs, so it must tune again; the state carries over).
@@ -52,7 +54,7 @@ else
     ls "$W"
 fi
 "$T" $C "$W/L23.txt" --m 6 --out "$W/a" -v > "$W/a2.out" 2> "$W/a2.err"
-if grep -q "for s not in this list are kept for later: ${SV[0]}" "$W/a2.err" &&
+if grep -q "for s not in the lists are kept for later: ${SV[0]}" "$W/a2.err" &&
    [ -f "$(ck a "${SV[0]}")" ] && [ "$(grep -c . "$W/a.results.txt")" -eq 2 ] &&
    ! grep -q "^Resumed" "$W/a2.out"; then
     note "a list without s=${SV[0]}: the other two done, its checkpoint kept and reported"
@@ -67,13 +69,27 @@ else
     bad "resuming the set-aside survivor"
 fi
 
+# ---- 1b. a checkpoint of an s already finished (round 13): ignored, kept
+"$T" $C "$W/L1.txt" --m 6 --out "$W/f" --die-after-blocks 150 > /dev/null 2>&1
+mkdir "$W/fkeep" && cp "$W"/f_r*.ckpt* "$W/fkeep/"
+"$T" $C "$W/L1.txt" --m 6 --out "$W/f" > /dev/null 2>&1
+cp "$W"/fkeep/* "$W/"
+"$T" $C "$W/L1.txt" --m 6 --out "$W/f" -v > "$W/f3.out" 2> "$W/f3.err"
+if [ "$(grep -c "checkpoint(s) for s already finished in .* are ignored (not deleted): ${SV[0]}" "$W/f3.err")" -eq 2 ] &&
+   [ -f "$(ck f "${SV[0]}")" ] && [ "$(grep -c . "$W/f.results.txt")" -eq 1 ] &&
+   ! grep -q "^Resumed" "$W/f3.out"; then
+    note "a checkpoint of s=${SV[0]}, already finished: ignored, kept, noted twice"
+else
+    bad "the checkpoint of a finished survivor"
+fi
+
 # ---- 2. two survivors interrupted, resumed in one run (checkpoints first)
 "$T" $C "$W/L1.txt" --m 6 --out "$W/b" --die-after-blocks 120 > /dev/null 2>&1
 printf "%s\n" "${SV[2]}" > "$W/L3only.txt"
 "$T" $C "$W/L3only.txt" --m 6 --out "$W/b" --die-after-blocks 90 > /dev/null 2>&1
 "$T" $C "$W/L3.txt" --m 6 --out "$W/b" -v > "$W/b.out" 2> "$W/b.err"
 if [ "$(grep -c "^Resumed" "$W/b.out")" -eq 2 ] &&
-   grep -q "2 survivor(s) of this list have checkpoints" "$W/b.err" &&
+   grep -q "2 survivor(s) of the lists have checkpoints" "$W/b.err" &&
    sorted_eq "$W/b.results.txt" "$W/ref3.txt"; then
     note "two interrupted survivors resumed by one run (first), results identical"
 else

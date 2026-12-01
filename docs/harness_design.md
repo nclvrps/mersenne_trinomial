@@ -7,9 +7,11 @@ CPU; sometimes the workers run independently in disjoint ranges. Workers
 might occasionally resume each other's checkpoints, but at
 r = 136279841 a checkpoint is 550 MB or more, too big to keep many.
 
-This note is a proposal to discuss. Round 12 implemented two of the
-program changes it lists (§2.9: the degree on "u" lines and lists that
-carry it) and pointed mersenne_trinomial.py at tsfactor_cpu (§2.11). The
+This note is a proposal to discuss. Rounds 12–13 implemented the program
+changes it lists (§2.9) except the small checkpoints. With them the two
+tsfactor programs can run the campaign from plain files without a
+wrapper: see `docs/quickstart.md` and §2.12. The database itself is on
+hold. The
 facts it rests on come first, because two of them change the picture.
 
 ---------------------------------------------------------------------------
@@ -209,55 +211,82 @@ script can then retire.
 
 ### 2.9 Program changes that would make it cleaner (tsfactor)
 
-Status after round 12 (Gord's replies of 2026-11-28 included):
+Status after round 13. Items 1–3 are done, and so are the further changes
+Gord proposed in his round-13 message (lists, -u, --range, --intervals,
+--workers). Item 4 is designed and scheduled for round 14.
 
-1. **Per-line skip: done**, as Gord's unification. A list line may be "s",
-   "s uD" (or "s u D", the remnants format), or a result line (skipped). An
-   s starts at max(--skip, D) + 1. So a results file or a remnants file can
-   be the next run's list, and one process can take survivors cleared to
-   different degrees. A results file's "s uD" lines are continued by a
-   later run without --maxd, which lets a CPU stage and the GPU stage share
-   one --out. coarse_sieve's survivor files stay plain "s":
-   * the whole file has one bound, already in its name (out55);
-   * other readers parse bare integers;
-   * if ever wanted, `awk '{print $1" u55"}'` makes the other form.
-2. **Stream mode: not yet.** Proposed for the round after the harness
-   decision. It would apply only when the list is a pipe, FIFO or terminal;
-   a regular file is read whole, as now. Its costs:
-   * no count of survivors at start, no "nothing to do" exit and no ETA;
-   * the checkpointed s cannot go first, and the "kept for later" list
-     cannot be made, because the list is not known in advance;
-   * the device stays allocated, and the process tuned, while it waits for
-     input. That is the point, but an idle GPU process holds about 2 GB;
-   * the producer must close the pipe to end the run. If the producer dies,
-     tsfactor sees EOF and finishes the survivor it is on, which is the
-     right outcome.
-3. **The degree reached on "u" lines: done**, as Gord's "s u279"
-   (check-ntl reads it with strncmp, and old "s u" lines still parse). It
-   is the verified frontier, so a run that stops after whole blocks reports
-   the true degree: --maxd D gives exactly D when the exact-maxd block size
-   applies, more otherwise; -z gives the end of the last interval whose gcd
-   came back.
-4. **Small checkpoints: next round.** Gord's plan:
-   * a standalone converter, full checkpoint → 17 MB file;
-   * tsfactor resumes from either kind ("small and slow").
+1. **Per-line degrees: done** (rounds 12–13). A list line is one of:
+   * "s" or "s u", which take the degree given by `-u D`; without -u such
+     a line is an error;
+   * "s uD", which keeps its own D;
+   * a result line, which is skipped.
 
-   Two facts shape it:
-   * The h-table holds the elementary symmetric functions of the m iterates
-     x^(2^k) … x^(2^(k+m−1)). x^(2^k) itself cannot be read off them
-     cheaply, so the converter computes it with k squarings (2 min on the
-     GPU at k = 10^6). It can then rebuild the table from it and compare
-     with the checkpoint's, which checks both.
-   * Rebuilding takes m(m−1)/2 products by the fixed x^(2^k), plus m²/2
-     squarings, independent of k. At round 12's m ≈ 44 that is ~950
-     products: 2.5–3.5 min on the GPU, depending on whether the fixed
-     operand's transform is cached. Starting afresh at degree k costs m·k
-     squarings, about 88 min at k = 10^6, so the small file wins from
-     k ≈ 40,000.
+   Several lists may be given. Survivor, results and remnants files are
+   therefore one kind of thing, and the GPU stage can take
+   `out55.survivors.txt cpustage.results.txt -u 55`, or only the results
+   files when they cover the survivors. `--range` (repeatable) selects
+   a slice, so one big file can be handed to many participants.
+2. **Stream mode: done** (round 13), as Gord designed it:
+   * `--stdin-timeout N` turns it on; without it, input ends at EOF as
+     before, so `cat … | grep … | tsfactor_gpu …` one-liners behave as
+     they always did;
+   * a pipe is polled, and a regular file on standard input is followed as
+     it grows;
+   * the run stops after N idle seconds (0 = never), or for a pipe when its
+     writer closes it.
+3. **The degree reached on "u" lines: done** (round 12), plus
+   `--intervals N`: stop after N intervals, so the CPU stage can be "one
+   gcd per survivor" with no fixed `--maxd`.
+4. **Small checkpoints (`.ckps`, Gord's name): round 14.**
+   * **What it holds:**
+     * the header of a `.ckpt`: r, s, the degree k of a block start, the
+       interval and schedule state, the tuning;
+     * A, the product accumulated since the last gcd: 17 MB at
+       r = 136279841, and nothing at an interval boundary.
 
-   tsfactor could also keep x^(2^k) as one more slot, at 1/m more
-   squarings, and write the small file itself. That avoids the converter's
-   k squarings.
+     It leaves out the h-table, which is 750 MB at m = 44.
+   * **Writing one costs less than writing a `.ckpt`.** It is a 17 MB part
+     of what the `.ckpt` already writes, and it costs nothing between
+     writes. So it goes alongside each `.ckpt`, with the same period, the
+     same `.1`/`.2` rotation, the same r/s naming, and deletion when s is
+     finished.
+   * **The price is paid on resume**, by rebuilding the table at degree k:
+     * x^(2^k) takes k squarings, checked by a Gerbicz chain as in irred:
+       about 0.12 ms per degree on the GPU (2 minutes per million degrees,
+       1.5 h at r/3) and about 3 ms on the CPU (50 minutes per million);
+     * the table then takes m(m−1)/2 products by that fixed residue and as
+       many squarings: about 2–3.5 minutes on the GPU at m ≈ 42, about 2
+       minutes on the CPU at m = 17;
+     * the rebuild's products must be checked as the scan's are. The init
+       check's identity holds for whatever y the table was built from, so
+       here it cannot catch a wrong y; the Gerbicz chain on the k squarings
+       does that.
+   * **The same rebuild speeds up any start at a high degree.**
+     * Today a run that begins at degree k builds the table at degree 0
+       and squares it k times (`init_h_at`). That is m·k squarings, about
+       85 minutes on the GPU at k = 10^6.
+     * Rebuilding instead takes k squarings plus the table, about 5
+       minutes. It pays above about m³/2 degrees: 40,000 on the GPU, a few
+       thousand on the CPU.
+     * So it becomes the rule above a threshold. Then "from scratch" (an
+       "s uD" line, no checkpoint) is cheap as well, and a `.ckps` adds
+       only A, the interval in progress.
+   * **A faster resume, if wanted:** carry x^(2^k) as one more residue and
+     store it too (34 MB). This costs one squaring per degree on top of
+     the table's m: 1.2% of the scan on the GPU, 2.5% on the CPU.
+     * Each write is checked first. The closed form of the init check,
+       (1 + y)(1 + S) = 1 + y^(2^m), compares y with the table's verified
+       digest S, at one product and m squarings (about 0.25 s on the GPU,
+       1 s on the CPU).
+     * A resume then skips the k squarings.
+     * But every run pays as many squarings as one resume saves, so this
+       pays only for a survivor resumed more than once. I would leave it
+       out.
+   * **Order on resume**, as Gord proposed: `.ckpt`, else `.ckps`, else
+     from scratch.
+   * **Threshold:** `--ckps-threshold D`, default 100,000. Below it a
+     `.ckps` saves too little to be worth a file. The break-even depends
+     on m, not on r, so a fixed degree serves better than a fraction of r.
 
 ### 2.10 Questions for Gord
 
@@ -267,7 +296,10 @@ Status after round 12 (Gord's replies of 2026-11-28 included):
   the GPU 9x faster per degree, D1 mainly balances how long the CPU and
   GPU queues are.
 * Should deep survivors go to irred automatically, and from what degree?
-* Is a 1% cross-check audit wanted?
+* ~~Is a 1% cross-check audit wanted?~~ No (Gord): check-ntl verifies
+  every factor quickly, the gap-free coverage of each 1M range is checked
+  with `cut | sort -n` against `seq`, irred checks the few primitive
+  candidates, and the programs check themselves.
 * Python only, as now? (I would keep it to the standard library.)
 
 ### 2.11 Gord's reply (round 12), and a file-only variant
@@ -303,6 +335,28 @@ campaign to finish r = 136279841. Agreed. In the meantime:
   record is d = 19865299, for r = 74207281, s = 9788851. irred_gpu
   (about 4 hours at this r) is there for anyone who wants an early answer
   on irreducibility. That answers the second question of §2.10.
+
+### 2.12 Round 13: the file-based harness is the programs themselves
+
+Gord's round-13 proposals amount to this: the "ledger" of §2.1 is the
+results files themselves, and the wrapper's jobs move into the programs.
+With round 13:
+
+| mersenne_trinomial.py did | now |
+|---|---|
+| feed survivors in batches to N CPU processes | `tsfactor_cpu … --workers N` |
+| skip survivors already done | the results file (as always) |
+| keep remnants.txt / results.txt | the programs' own results files ("s uD") |
+| group remnants by degree for `--skip` | per-line degrees; no `-u` needed |
+| `--range` | `--range` |
+| feed the GPU stage as the CPU stage proceeds | `--stdin-timeout` on a followed file, or rerun |
+
+This is fully compatible with the database design: the database's state
+would be built from these same files. So the database stays an optional
+layer for later (several machines in one live wavefront, queries over
+millions of lines), not a prerequisite. One thing a database would still
+do better is claims across machines. Ranges per machine (`--range`) cover
+the cases now in view.
 
 ---------------------------------------------------------------------------
 ## 3. Survival law: does it depend on 2^r − 1 being prime?

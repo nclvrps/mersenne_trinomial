@@ -1,15 +1,29 @@
 # tsfactor: synthesis of factor.cpp + trinomial_scan — handoff document
 
-Round 1 of the "synthesize factor + trinomial_scan" effort.  This file
-is the durable cross-session reference; update it every round.
+The complete record of tsfactor, rounds 1–13 (newest at the end).  This
+file is the durable cross-session reference; update it every round.  Parts
+A–E are round 1's design and are kept as written; later rounds say where
+they changed things.
 
-Pipeline context (unchanged):
+Pipeline (as of round 13; was coarse_sieve_wide → tsfactor → factor.cpp):
 
-    coarse_sieve_wide (GPU, all factors of degree <= 36/37 found)
-        -> survivors file (s values, one per line)
-    tsfactor (GPU+CPU, THIS PROGRAM)          [replaces trinomial_scan]
-        -> results file: "s d p<hex>" | "s u"
-    factor.cpp (CPU, gf2x/NTL)  for anything tsfactor punts on
+    coarse_sieve (GPU)            every factor of degree <= 55
+        -> out55.survivors.txt    one s per line (~3% of the s)
+    tsfactor_cpu (CPU stage)      degrees 56..~279: -u 55 --maxd 279 (or
+                                  --intervals 1), --workers N on one machine
+        -> PREFIX.results.txt     "s d p<hex>" (least factor) | "s uD"
+    tsfactor_gpu (GPU stage)      from D+1 to the factor or the Swan bound
+        -> PREFIX.results.txt     "s d p<hex>" | "s primitive"/"s irreducible"
+    irred_gpu / irred_cpu         independent check of any primitive candidate
+    check-ntl                     verifies every reported factor divides
+    (factor_ec: the checked factor.cpp, kept as the reference; "s rA-B",
+    never seen, would go to factor.cpp)
+
+Every program reads the others' files: a list line may be "s", "s uD" or a
+result line, so survivor, results and remnants files are interchangeable
+lists (round 12–13).  mersenne_trinomial.py runs the two tsfactor stages
+in one directory, but is no longer needed (docs/quickstart.md at the top
+level).
 
 Target: r = 136279841, s in [1, floor(r/2)], smallest-degree factor of
 x^r + x^s + 1 over GF(2), ties broken by numerically least mask.
@@ -2089,3 +2103,140 @@ NOT DONE (proposed for next round, see docs/harness_design.md §2.9)
   - Small checkpoints: x^(2^d) alone (17 MB), the h-table rebuilt from it
     with ~m^2/2 products; Gord's plan: a converter from a full checkpoint
     plus resume from the small file, as a "small and slow" checkpoint type.
+
+## Round 13 (lists, ranges, workers, stream mode; versions 1.0)
+
+Written in the error-checking conversation (its round 9), from Gord's
+TESTPLAN_R8 logs (`logs/TESTPLAN_R8/`) and his proposals for the rest of
+docs/harness_design.md §2.9.
+
+WHAT GORD'S RUNS OF ROUND 12 SHOWED  (RTX 2070 SUPER, 6-core Zen 2)
+  - nvcc builds; both selftests, ts_regress, ts_ckpt10 and ts_lines all
+    PASS on both builds.
+  - --bench at s = 588: k2 0.097 ms, k4 0.097, k8 0.124, fused 0.211,
+    legacy 0.362.  The start-up timing at s = r/4 (more threads run the
+    two rare terms): k2/k4 0.128 ms, fused 0.229-0.231.  So a squaring
+    costs ~0.10 ms for small s and ~0.13 ms for s near r/4, against
+    0.21-0.23 ms before.
+  - The step-5 survivor (s=12337659, skip 262): tuning m = 42 (t_sq
+    0.122 ms, t_mul 228.4 ms), 0.010 s per degree (round 11: 0.013),
+    175.8 s in all (round 11: 192.8 s; predicted ~170 s), four gcds of
+    ~18 s, 9744 degrees, the factor of degree 5816 as before.
+  - "s uD" by hand: tsfactor_cpu --maxd 279 wrote "588 u279";
+    tsfactor_gpu took the results file as its list, began at 280 and found
+    588's factor (degree 486) in 29.9 s.  check-ntl and
+    verify_gf2_trinomial.py accept the file (check-ntl's sign-compare
+    warning at line 34 is in Brent's code, not in the round-12 change).
+  - mersenne_trinomial.py with tsfactor_cpu (CPU stage) and, after Gord
+    renamed --tsfactor to --gpu, the GPU stage on its remnants: the same
+    factors as the oracle.
+  - Gord sees an occasional "u283" under --maxd 279.  That is the
+    exact-maxd block size declining: with a tuned m of 22-25 (under the
+    load of six processes the measured t_mul/t_sq ratio grows), no block
+    size in [3m/4, m] divides 224 = 279 - 55, and the cheapest choice is
+    12 blocks of 19, ending at 283.  The line says 283 because degrees
+    280-283 were scanned too.
+
+CHANGES (Gord's proposals, as he put them unless noted)
+  1. Lists.  `tsfactor_?pu r LIST [LIST...]`: several lists, each a file or
+     `-` (standard input); an s gets the largest degree any of its lines
+     gives it; resolved lines (results) are skipped wherever they appear.
+     `-u D` (Gord's name; --skip D is kept as the old spelling) is the
+     degree of lines without one ("s", "s u"); without -u such lines are
+     an error, so a list of "s uD" lines needs no option.  A line's own
+     "uD" is never overridden by -u (round 12 took the maximum).  The old
+     remnants form "s u D" is refused with a hint (Gord converted every
+     such file).  So
+         tsfactor_gpu 136279841 out55.survivors.txt cpustage.results.txt -u 55
+     resumes the GPU stage from wherever each s stands.
+  2. --range A-B (repeatable), with mersenne_trinomial.py's syntax: [A, B),
+     N, 1.2M = [1200000, 1300000), k and M suffixes.
+  3. --intervals N: give up each s ("s uD") after N intervals of this run.
+     --intervals 1 = one gcd per survivor without a fixed --maxd; on the
+     sandbox CPU the schedule ends that interval at 217-235 (from 56; its
+     G is measured per process).  A "uD" line in the results file
+     finishes s for a later run without --maxd that uses -z or --intervals
+     (so a rerun of the same command has nothing to do), and for a run
+     with --maxd <= D; any other run continues s from D+1.
+  4. Stream mode, --stdin-timeout N (Gord's design): without it input ends
+     at EOF as before.  With it, standard input is read as lines arrive:
+     a pipe is polled, a regular file (`- < file`) is followed as it grows
+     (like tail -F); the run stops after N seconds without a new line (0 =
+     never; a pipe also ends when its writer closes it).  What is there at
+     the start is handled as a list (checkpointed s first); later lines are
+     queued in arrival order.  StdinStream in ts_core.h (poll/read on fd 0,
+     no stdio).
+  5. --workers N (tsfactor_cpu): N survivors at once.  The parent reads the
+     lists, tunes once, then forks N workers (after the tuning, before the
+     gcd pool exists: no threads are alive at the fork; --threads must stay
+     1) and hands them survivors one at a time through a SOCK_SEQPACKET
+     socket pair (one message = one survivor, taken by whichever worker is
+     free), so the checkpointed s still go first and stream mode works the
+     same.  Each worker is the ordinary program with its own gcd pool and
+     checks; all append whole lines to the one results file (O_APPEND,
+     fflush + fsync per line).  The parent holds the prefix lock (workers
+     never delete it), forwards SIGTERM, stops everything if a worker exits
+     with status 3, and prints the totals from shared counters ("done (3
+     workers): ..."); each worker prints its own error-checking summary,
+     prefixed "worker k:".  Memory ~1.2 GB per worker at r = 136279841.
+     Why processes and not threads: the per-survivor state is the same
+     either way, and the driver's process-wide state (gcd pool, schedule
+     costs, error-checking counters, fault injection) would all have had
+     to become per-survivor.
+  6. A checkpoint of an s already in the results file (left by a crash
+     between the result and the cleanup, or copied in) is now ignored and
+     kept, with a note between blank lines, repeated at the end (round 10
+     deleted it).
+  7. Versions: tsfactor_cpu and tsfactor_gpu 1.0 (TSFACTOR_CPU_VERSION /
+     TSFACTOR_GPU_VERSION, strings, separate); --version prints e.g.
+     "tsfactor_cpu 1.0 (round 13, CPU build)"; -h, --help, -? print the
+     usage on stdout with status 0.  irred_cpu/irred_gpu 1.0 (irred
+     handoff §4d), factor_ec 3.03, coarse_sieve 1.0: --version everywhere.
+  8. --gpu-gcd is the default of tsfactor_gpu (--no-gpu-gcd turns it off):
+     R5 measured 19.1 s against 21.7 s for the threaded CPU gcd, and Gord
+     runs it in production.  +610 MB of GPU memory.  An explicit
+     --gcd-ntl or --ecg-xgcd turns the default off (ts_regress found the
+     contradiction error on those rows); an explicit --gpu-gcd with either
+     is still refused.
+  9. mersenne_trinomial.py 1.0: --cpu (the default) and --gpu are one
+     exclusive choice; the CPU stage is tsfactor_cpu only (factor_ec and
+     cpu_program are gone); results.txt and remnants.txt are no longer
+     written (cpustage<N>.results.txt is the record; old files are still
+     read); the GPU stage sends "s uD" lines and needs no -u, in one run
+     instead of one per degree; --version.
+ 10. ts_lines.sh covers all of it: two lists, a line's own degree against
+     -u, refusals, --range, --intervals 1 and its rerun, stream mode (a
+     pipe with a pause, an idle writer and the timeout, a growing file),
+     --workers 3 (and with stream mode); the GPU build refuses --workers.
+     ts_ckpt10.sh gains case 1b: a checkpoint of an s already finished is
+     ignored, kept, and noted twice.
+ 11. The prefix lock file is also removed at an error exit (atexit), so a
+     refused list no longer leaves PREFIX.lock behind.  A leftover file was
+     harmless, since the flock, not the file, is the lock.
+
+VALIDATION (sandbox: tsfactor_cpu, and tsfactor_gpu as the emulation
+build; logs in logs/round13/)
+  - --selftest, ts_regress, ts_ckpt10 (both directions, CPU <-> GPU) and
+    ts_lines: all PASS on both builds.
+  - --workers at full size (r = 136279841, survivors 266, 588 and 635,
+    -u 55 --intervals 1 --workers 3): SIGINT during the run wrote the
+    checkpoints of 266 and 635 (588 had finished); the rerun said "2
+    survivor(s) of the lists have checkpoints and go first", finished both
+    from their checkpoints (588 u217, 266 u217, 635 u235) and deleted
+    them.
+  - mersenne_trinomial.py 1.0 at r = 4423 (m 6, q 5, 2 instances): the CPU
+    stage wrote 104 factors and 17 "s u35" lines into cpustage0/1; the GPU
+    stage finished the 17 (14 factors, 3 primitive) in one run; together
+    identical to one tsfactor_cpu pass over the 121 survivors.  Reruns of
+    either stage have nothing to do.
+  - --version and --help: tsfactor_cpu, tsfactor_gpu, irred_cpu,
+    irred_gpu (emulation), factor_ec, coarse_sieve (emulation).
+
+NOT DONE (next round)
+  - Small checkpoints (.ckps, Gord's name): header + A, 17 MB, written
+    alongside the .ckpt; design and costs in docs/harness_design.md §2.9
+    item 4.
+  - With them, starting at a high degree k by rebuilding the table from
+    x^(2^k) (k squarings under a Gerbicz chain, then m(m-1)/2 products by
+    that residue) instead of init_h_at's m*k squarings: about 5 minutes
+    instead of 85 on the GPU at k = 10^6, worth it above ~m^3/2 degrees.

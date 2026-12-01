@@ -1,0 +1,266 @@
+$ printf '266\n588\n635\n' > l3.txt
+
+
+$ ./tsfactor_cpu 136279841 l3.txt -u 55 --intervals 1 --workers 3 --out c13
+tsfactor_cpu 1.0 (round 13, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to c13.ec.log
+3 survivors from l3.txt
+tuning: m=17 (t_sq 3.282 ms per slot, t_mul 980.9 ms) (3.5 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=17 gcd-threads=1 pend-max=1 workers=3
+588 u225
+worker 2: error checking: 10 blocks and 3 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 1 gcd(s) certified, 0 not certified
+worker 2: done: 0 found, 1 u
+635 u225
+worker 3: error checking: 10 blocks and 3 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 1 gcd(s) certified, 0 not certified
+worker 3: done: 0 found, 1 u
+266 u225
+worker 1: error checking: 10 blocks and 3 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 1 gcd(s) certified, 0 not certified
+worker 1: done: 0 found, 1 u
+done (3 workers): 0 found, 3 u
+
+
+$ cat c13.results.txt
+588 u225
+635 u225
+266 u225
+
+
+# The default (--pend-max 4) caused much slower wall-clock time here, compared to --pend-max 1 below)
+
+$ ./tsfactor_gpu 136279841 l3.txt c13.results.txt -u 55 --out g13 -v
+tsfactor_gpu 1.0 (round 13, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to g13.ec.log
+3 survivors from l3.txt, c13.results.txt (3 known clear past -u 55)
+GPU squaring kernel: k2 0.124 ms (fused 0.228, k4 0.126, k8 0.143; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.3 ms
+  fused tlv=2 blv=2 maxch=off           197.0 ms
+  fused tlv=2 blv=3 maxch=off           195.8 ms
+  fused tlv=2 blv=4 maxch=off           205.7 ms
+  fused tlv=3 blv=2 maxch=off           152.2 ms
+  fused tlv=3 blv=3 maxch=off           151.0 ms
+  fused tlv=3 blv=4 maxch=off           160.9 ms
+  fused tlv=4 blv=2 maxch=off           278.9 ms
+  fused tlv=4 blv=3 maxch=off           277.5 ms
+  fused tlv=4 blv=4 maxch=off           287.7 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 228.5 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table snapshot 682 MB each, up to 3 kept (--hsnap-mb 2048)  [< pend-max+1: a deep hit may need the slow rebuild]
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-threads=3 pend-max=4
+== s=266 ==
+(s=266 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.410459
+Current q 18
+Interval 226..981:
+   squares/products took 7.1 (wct 7.1), per term 0.009 (wct 0.009)
+Current q 38
+Interval 982..2577:
+   squares/products took 15.6 (wct 15.6), per term 0.010 (wct 0.010)
+Current q 63
+Interval 2578..5223:
+   squares/products took 26.4 (wct 26.4), per term 0.010 (wct 0.010)
+Current q 90
+Interval 5224..9003:
+   squares/products took 37.5 (wct 37.5), per term 0.010 (wct 0.010)
+   gcd 226..981 took 95.614202  ** HIT **
+CanZass took 0.002233, total degree 1879, small degree 453
+266 453 p2cf2ead73d84f9ea88a68bc5e895aee4ccf616cc99cfb34882631705e6666eb6c93011431256be0977ee4490b7967a1397984a955a7661a593
+== s=266 done in 105.1 s (8778 degrees) ==
+== s=588 ==
+(s=588 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.442788
+Current q 42
+Interval 226..1989:
+   squares/products took 17.7 (wct 17.7), per term 0.010 (wct 0.010)
+Current q 132
+Interval 1990..7533:
+   squares/products took 55.5 (wct 55.5), per term 0.010 (wct 0.010)
+Current q 267
+Interval 7534..18747:
+   squares/products took 113.1 (wct 113.1), per term 0.010 (wct 0.010)
+Current q 429
+Interval 18748..36765:
+   gcd 226..1989 took 220.467117  ** HIT **
+CanZass took 0.005720, total degree 2865, small degree 486
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227
+== s=588 done in 241.3 s (18522 degrees) ==
+== s=635 ==
+(s=635 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.440432
+Current q 51
+Interval 226..2367:
+   squares/products took 21.7 (wct 21.7), per term 0.010 (wct 0.010)
+Current q 175
+Interval 2368..9717:
+   squares/products took 73.9 (wct 73.9), per term 0.010 (wct 0.010)
+Current q 368
+Interval 9718..25173:
+   gcd 226..2367 took 156.012720  ** HIT **
+CanZass took 0.024632, total degree 3505, small degree 400
+635 400 p19404605d0e5b9730b8e19baa3e813165ced476c4c2efd24a71cbb221e6e58f78a0092b07d787e39b5c357d5bd43f0fac9c79
+== s=635 done in 180.4 s (9492 degrees) ==
+error checking: 1185 blocks and 162 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 8 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+
+
+# --pend-max 1 had the best wall-clock time
+
+$ ./tsfactor_gpu 136279841 l3.txt c13.results.txt -u 55 --out g13_pm1 -v --pend-max 1
+tsfactor_gpu 1.0 (round 13, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to g13_pm1.ec.log
+3 survivors from l3.txt, c13.results.txt (3 known clear past -u 55)
+GPU squaring kernel: k2 0.125 ms (fused 0.228, k4 0.127, k8 0.143; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.2 ms
+  fused tlv=2 blv=2 maxch=off           197.2 ms
+  fused tlv=2 blv=3 maxch=off           195.8 ms
+  fused tlv=2 blv=4 maxch=off           205.5 ms
+  fused tlv=3 blv=2 maxch=off           152.2 ms
+  fused tlv=3 blv=3 maxch=off           151.2 ms
+  fused tlv=3 blv=4 maxch=off           160.8 ms
+  fused tlv=4 blv=2 maxch=off           279.4 ms
+  fused tlv=4 blv=3 maxch=off           277.5 ms
+  fused tlv=4 blv=4 maxch=off           287.7 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.7 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table snapshot 682 MB each, up to 3 kept (--hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-threads=3 pend-max=1
+== s=266 ==
+(s=266 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.412074
+Current q 18
+Interval 226..981:
+   squares/products took 7.1 (wct 7.1), per term 0.009 (wct 0.009)
+   gcd 226..981 took 19.578713  ** HIT **
+CanZass took 0.002305, total degree 1879, small degree 453
+266 453 p2cf2ead73d84f9ea88a68bc5e895aee4ccf616cc99cfb34882631705e6666eb6c93011431256be0977ee4490b7967a1397984a955a7661a593
+== s=266 done in 29.0 s (756 degrees) ==
+== s=588 ==
+(s=588 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.511467
+Current q 21
+Interval 226..1107:
+   squares/products took 8.3 (wct 8.3), per term 0.009 (wct 0.009)
+   gcd 226..1107 took 20.911651  ** HIT **
+CanZass took 0.004036, total degree 2865, small degree 486
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227
+== s=588 done in 31.4 s (882 degrees) ==
+== s=635 ==
+(s=635 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.505566
+Current q 21
+Interval 226..1107:
+   squares/products took 8.3 (wct 8.3), per term 0.009 (wct 0.009)
+   gcd 226..1107 took 19.362285  ** HIT **
+CanZass took 0.001025, total degree 1532, small degree 400
+635 400 p19404605d0e5b9730b8e19baa3e813165ced476c4c2efd24a71cbb221e6e58f78a0092b07d787e39b5c357d5bd43f0fac9c79
+== s=635 done in 29.7 s (882 degrees) ==
+error checking: 60 blocks and 12 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+
+
+# --pend-max 2 was a lot better than the default --pend-max 4, but still much slower than --pend-max 1 above)
+
+$ ./tsfactor_gpu 136279841 l3.txt c13.results.txt -u 55 --out g13_pm2 -v --pend-max 2
+tsfactor_gpu 1.0 (round 13, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to g13_pm2.ec.log
+3 survivors from l3.txt, c13.results.txt (3 known clear past -u 55)
+GPU squaring kernel: k2 0.124 ms (fused 0.231, k4 0.127, k8 0.143; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.6 ms
+  fused tlv=2 blv=2 maxch=off           198.3 ms
+  fused tlv=2 blv=3 maxch=off           195.6 ms
+  fused tlv=2 blv=4 maxch=off           205.8 ms
+  fused tlv=3 blv=2 maxch=off           153.0 ms
+  fused tlv=3 blv=3 maxch=off           151.2 ms
+  fused tlv=3 blv=4 maxch=off           160.7 ms
+  fused tlv=4 blv=2 maxch=off           280.2 ms
+  fused tlv=4 blv=3 maxch=off           277.5 ms
+  fused tlv=4 blv=4 maxch=off           287.3 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.123 ms, t_mul 228.3 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table snapshot 682 MB each, up to 3 kept (--hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-threads=3 pend-max=2
+== s=266 ==
+(s=266 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.415607
+Current q 18
+Interval 226..981:
+   squares/products took 7.1 (wct 7.1), per term 0.009 (wct 0.009)
+Current q 38
+Interval 982..2577:
+   squares/products took 15.7 (wct 15.7), per term 0.010 (wct 0.010)
+   gcd 226..981 took 35.491717  ** HIT **
+CanZass took 0.002375, total degree 1879, small degree 453
+266 453 p2cf2ead73d84f9ea88a68bc5e895aee4ccf616cc99cfb34882631705e6666eb6c93011431256be0977ee4490b7967a1397984a955a7661a593
+== s=266 done in 45.0 s (2352 degrees) ==
+== s=588 ==
+(s=588 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.454871
+Current q 27
+Interval 226..1359:
+   squares/products took 11.0 (wct 11.0), per term 0.010 (wct 0.010)
+Current q 69
+Interval 1360..4257:
+   squares/products took 28.9 (wct 28.9), per term 0.010 (wct 0.010)
+   gcd 226..1359 took 45.311812  ** HIT **
+CanZass took 0.003964, total degree 2865, small degree 486
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227
+== s=588 done in 58.6 s (4032 degrees) ==
+== s=635 ==
+(s=635 is known to have no factor of degree <= 225)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1.440759
+Current q 28
+Interval 226..1401:
+   squares/products took 11.4 (wct 11.4), per term 0.010 (wct 0.010)
+Current q 73
+Interval 1402..4467:
+   squares/products took 30.3 (wct 30.3), per term 0.010 (wct 0.010)
+   gcd 226..1401 took 50.809058  ** HIT **
+CanZass took 0.001011, total degree 1532, small degree 400
+635 400 p19404605d0e5b9730b8e19baa3e813165ced476c4c2efd24a71cbb221e6e58f78a0092b07d787e39b5c357d5bd43f0fac9c79
+== s=635 done in 64.4 s (4242 degrees) ==
+error checking: 253 blocks and 41 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 5 gcd(s) certified, 0 not certified
+done: 3 found, 0 u
+
+
+$ cat g13.results.txt
+266 453 p2cf2...
+588 486 p548c...
+635 400 p1940...
+
+# the other *.results.txt files were the same

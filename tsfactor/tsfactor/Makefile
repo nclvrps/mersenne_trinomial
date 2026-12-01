@@ -11,7 +11,7 @@
 #   make cpu | cuda     one side
 #   make emultest       --selftest of the emulated CUDA build and of
 #                       tsfactor_cpu (no GPU needed; about a minute)
-#   make regress        ../tests/ts_regress.sh and ts_ckpt10.sh on
+#   make regress        ../tests/ts_regress.sh, ts_ckpt10.sh and ts_lines.sh on
 #                       tsfactor_cpu (ORIG=/path/to/older/tsfactor to
 #                       compare against an older binary)
 

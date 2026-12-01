@@ -9,6 +9,26 @@ that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prim
 If not, the least-significant 16&nbsp;hex digits of the residue are output.
 * **check_ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
 * **factor_ec** (superseded by tsfactor_cpu)
+* **mersenne_trinomial.py** (optional): runs the tsfactor stages on the coarse_sieve survivors from a config file.
+Since tsfactor 1.0 the programs do this themselves.
+
+Every program prints its version with `--version`, and its options with `--help`.
+
+## Getting started ##
+
+[docs/quickstart.md](docs/quickstart.md) walks through the whole pipeline:
+* building and self-testing;
+* the CPU stage and the GPU stage;
+* interrupting and resuming;
+* checking the results.
+
+In brief, for the *s* below one million:
+
+    tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 --range 0-1M --workers 6 --out cpu
+    tsfactor_gpu 136279841 cpu.results.txt --range 0-1M --out gpu
+
+The first command scans each survivor of coarse_sieve (no factor of degree&nbsp;55 or less) up to degree&nbsp;279, on 6&nbsp;cores.
+The second continues each `s u279` line from degree&nbsp;280 on the GPU, until it finds a factor or reaches degree&nbsp;⌊*r*/3⌋.
 
 The polynomial factors are recorded in the same format that Brent et al. used
 in their [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.html).

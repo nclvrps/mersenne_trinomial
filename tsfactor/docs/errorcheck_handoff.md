@@ -1230,12 +1230,22 @@ nvcc build, selftest, gputest (the sweep after a script fix), and the full
 recheck of s = 12338357: irreducible, all 136279841 squarings checked (270
 windows), every 1M residue equal to the CPU run's (`irred/logs/TESTPLAN_R4/`).
 
-### `tsfactor_gpu` round 12 — verified under emulation, NOT on a GPU
+### `tsfactor_gpu` round 12 — verified on the GPU (Gord, TESTPLAN_R8)
 
 The shared squaring kernels in TsGPU: selftest (7170 squaring comparisons,
 zero and garbage pads; CPU == GPU step by step with every kernel; all other
 suites with k2), `ts_regress.sh`, `ts_lines.sh`, and the full-size run
-s = 588 to degree 75 ("588 u75", as tsfactor_cpu). Not compiled by nvcc.
+s = 588 to degree 75 ("588 u75", as tsfactor_cpu). On Gord's card in R8:
+nvcc build, every suite PASS, and the step-5 survivor in 175.8 s with the
+same factor.
+
+### tsfactor round 13 — verified here (both builds, GPU under emulation)
+
+No change to the arithmetic or the checks. The changes are lists, `-u`,
+`--range`, `--intervals`, stream mode and `--workers`, all verified by
+`ts_lines.sh`, `ts_ckpt10.sh` (with case 1b) and `ts_regress.sh` on both
+builds, plus a full-size `--workers` interrupt-and-resume. Not yet
+through nvcc, and `--workers` not yet measured on Zen 2 (TESTPLAN_R9).
 
 ### `tsfactor` — NOT verified
 
@@ -1250,4 +1260,6 @@ s = 588 to degree 75 ("588 u75", as tsfactor_cpu). Not compiled by nvcc.
 * ~~tsfactor_cpu on Zen 2, alone or six at once~~ (measured in R7: 9% /
   13% faster per degree than factor_ec; tsfactor handoff, round 12).
   Cloud CPUs: not measured.
-* **tsfactor_gpu round 12 on the GPU** (TESTPLAN_R8).
+* ~~tsfactor_gpu round 12 on the GPU~~ (TESTPLAN_R8: above).
+* **tsfactor round 13 through nvcc, and --workers on six cores**
+  (TESTPLAN_R9).

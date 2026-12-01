@@ -34,6 +34,10 @@ Some code may have been inspired by:
 
 #define GF2_EC_HOST_ONLY
 #include "ts_core.h"
+
+// The release version of this build (a string; the CPU and GPU builds may
+// differ).  1.0: the first release (tsfactor round 13, 2026-11-30).
+#define TSFACTOR_CPU_VERSION "1.0"
 #include "ts_cpu.h"
 
 static int g_cpu_threads = 1;
@@ -149,6 +153,8 @@ static int cpu_bench(u64 r, u64 s) {
 struct CpuPlatform : TsPlatform {
     const char *prog() const override { return "tsfactor_cpu"; }
     const char *build() const override { return "CPU build"; }
+    const char *version() const override { return TSFACTOR_CPU_VERSION; }
+    bool can_fork_workers() const override { return true; }
     std::string fingerprint() override {
         char b[176];
         snprintf(b, sizeof b, "tsfactor_cpu %s on %s (%u CPUs, %d thread%s)",
@@ -212,7 +218,7 @@ struct CpuPlatform : TsPlatform {
     }
     int selftest(int gcd_threads) override {
         int bad = 0;
-        printf("tsfactor_cpu selftest (%s, CPU build)\n", TS_ROUND_STR);
+        printf("tsfactor_cpu %s selftest (%s, CPU build)\n", TSFACTOR_CPU_VERSION, TS_ROUND_STR);
         printf("GCD backend: %s\n", gcd_backend());
         bad += cpu_kernel_suites();
         bad += selftest_sched();

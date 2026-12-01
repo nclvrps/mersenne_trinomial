@@ -1,13 +1,15 @@
 #!/bin/bash
-# ts_lines.sh -- round 12: "s uD" result lines (the degree a give-up reached)
-# and survivor lists whose lines say what is already known about s, so that
-# a results file or mersenne_trinomial.py's remnants file can be the next
-# run's list (parse_sline in ts_core.h).
+# ts_lines.sh -- survivor lists and result lines (rounds 12-13):
+#   "s uD" result lines (the degree a give-up reached); lists whose lines
+#   say what is known (s, s u, s uD, result lines); -u D for the lines
+#   without a degree; several lists; --range; --intervals; stream mode
+#   (--stdin-timeout); --workers (CPU build).  See parse_sline and ts_main
+#   in ts_core.h.
 #
 #   ./ts_lines.sh TSFACTOR        (tsfactor_cpu or tsfactor_gpu)
 #
-# Run it from the devkit's tests/ directory (it needs surv4423.txt).  A few
-# seconds on a CPU.
+# Run it from the tests/ directory (it needs surv4423.txt).  About a minute
+# on a CPU (the stream tests wait a few seconds on purpose).
 
 T=${1:?usage: ts_lines.sh TSFACTOR}
 [ -x "$T" ] || { echo "not executable: $T"; exit 2; }
@@ -15,26 +17,28 @@ W=$(mktemp -d ts_lines.XXXXXX)
 fail=0
 note() { echo "$*"; }
 bad()  { echo "  *** FAIL: $*"; fail=$((fail + 1)); }
+first_iv() {   # first "Interval" line printed for s=$2 in the -v output $1
+  awk -v s=$2 '$0 == "== s=" s " ==" {f = 1; next} f && /^Interval/ {print; exit}' $1
+}
 
 R=4423
 S=surv$R.txt
 [ -f "$S" ] || { echo "missing $S"; exit 2; }
-C="$R --skip 5 --no-ckpt --gcd-threads 2"
+C="$R --no-ckpt --gcd-threads 2"
 D=60
 
 # the reference: every survivor scanned to the end
-"$T" $C $S --out $W/ref > $W/ref.out 2> $W/ref.err || bad "reference run failed"
+"$T" $C $S -u 5 --out $W/ref > $W/ref.out 2> $W/ref.err || bad "reference run failed"
 sort -n $W/ref.results.txt > $W/ref.sorted
 note "reference: $(wc -l < $W/ref.sorted) results"
 
 # stage 1: --maxd D.  Factors up to D, and "s uD'" lines with D' >= D
-"$T" $C $S --maxd $D --out $W/st1 > $W/st1.out 2> $W/st1.err
+"$T" $C $S -u 5 --maxd $D --out $W/st1 > $W/st1.out 2> $W/st1.err
 nu=$(grep -c ' u' $W/st1.results.txt)
 nud=$(grep -c -E "^[0-9]+ u[0-9]+$" $W/st1.results.txt)
 [ "$nu" -gt 0 ] && [ "$nu" = "$nud" ] || bad "stage 1: $nu u lines, $nud with a degree"
 awk -v D=$D '/ u/ { if (substr($2, 2) + 0 < D) print }' $W/st1.results.txt > $W/low
 [ -s $W/low ] && bad "stage 1: u lines below --maxd: $(head -3 $W/low)"
-# each "s uD'" is consistent with the reference: no factor of degree <= D'
 join <(awk '/ u/ {print $1, substr($2, 2)}' $W/st1.results.txt | sort -k1,1) \
      <(sort -k1,1 $W/ref.sorted) | awk '$3 ~ /^[0-9]+$/ && $3 <= $2' > $W/incons
 [ -s $W/incons ] && bad "stage 1: a u line claims too much: $(head -3 $W/incons)"
@@ -43,29 +47,60 @@ grep -v -x -F -f $W/ref.sorted $W/st1.found > $W/st1.diff
 [ -s $W/st1.diff ] && bad "stage 1 factors differ from the reference: $(head -3 $W/st1.diff)"
 note "stage 1 (--maxd $D): $(wc -l < $W/st1.found) factors, $nu \"s uD\" lines, all consistent"
 
-# stage 2: stage 1's results file as the list -- resolved lines skipped,
-# the others start after their degree
+# stage 2: stage 1's results file as the list.  Every line has a degree or
+# is resolved, so no -u is needed
 "$T" $C $W/st1.results.txt -v --out $W/st2 > $W/st2.out 2> $W/st2.err
-grep -q "resolved line(s) skipped" $W/st2.err && grep -q "known clear past --skip 5" $W/st2.err \
-  || bad "stage 2: no note of resolved / known lines: $(grep survivors $W/st2.err)"
+grep -q "resolved line(s) skipped" $W/st2.err || bad "stage 2: no note of resolved lines"
 s1=$(awk '/ u/ {print $1; exit}' $W/st1.results.txt)
 d1=$(awk '/ u/ {print substr($2, 2); exit}' $W/st1.results.txt)
-awk -v s=$s1 '$0 == "== s=" s " ==" {f = 1; next} f && /^Interval/ {print; exit}' $W/st2.out > $W/iv
-grep -q "^Interval $((d1 + 1))\.\." $W/iv || bad "stage 2: s=$s1 (clear to $d1) began with '$(cat $W/iv)'"
+first_iv $W/st2.out $s1 | grep -q "^Interval $((d1 + 1))\.\." \
+  || bad "stage 2: s=$s1 (clear to $d1) began with '$(first_iv $W/st2.out $s1)'"
 sort -n $W/st1.found $W/st2.results.txt > $W/st12.sorted
 cmp -s $W/st12.sorted $W/ref.sorted || bad "stage 1 + stage 2 != the reference"
-note "stage 2 (list = stage 1's results file): resolved lines skipped, s=$s1 began at $((d1 + 1)), stage 1 + 2 == reference"
+note "stage 2 (list = stage 1's results, no -u): s=$s1 began at $((d1 + 1)), stage 1 + 2 == reference"
 
-# the old remnants format "s u D" is read the same way
-awk '/ u/ {print $1, "u", substr($2, 2)}' $W/st1.results.txt > $W/rem.txt
-"$T" $C $W/rem.txt --out $W/rem > /dev/null 2> $W/rem.err
-cmp -s <(sort -n $W/rem.results.txt) <(sort -n $W/st2.results.txt) \
-  || bad "\"s u D\" list: results differ from stage 2's"
-note "a remnants list (\"s u D\"): the same results"
+# two lists: the survivors and stage 1's results, -u for the plain lines
+"$T" $C $S $W/st1.results.txt -u 5 --out $W/two > /dev/null 2> $W/two.err
+cmp -s <(sort -n $W/two.results.txt) <(sort -n $W/st2.results.txt) \
+  || bad "two lists: results differ from stage 2's"
+note "two lists (survivors + stage 1's results, -u 5): the same as stage 2"
+
+# a line's own degree is not overridden by -u
+echo "$s1 u30" > $W/own.txt
+"$T" $C $W/own.txt -u 50 -v --out $W/own > $W/own.out 2>&1
+first_iv $W/own.out $s1 | grep -q "^Interval 31\.\." \
+  || bad "\"s u30\" with -u 50 began with '$(first_iv $W/own.out $s1)'"
+note "\"s u30\" with -u 50: begins at 31 (the line's own degree)"
+
+# lines without a degree need -u; "s u D" (old remnants form) is refused
+"$T" $C $S --out $W/nou > /dev/null 2> $W/nou.err; rc=$?
+[ $rc = 1 ] && grep -q 'gives no degree' $W/nou.err || bad "no -u: rc=$rc $(head -1 $W/nou.err)"
+echo "$s1 u 30" > $W/old.txt
+"$T" $C $W/old.txt -u 5 --out $W/old > /dev/null 2> $W/old.err; rc=$?
+[ $rc = 1 ] && grep -q 'no space' $W/old.err || bad "\"s u D\": rc=$rc $(head -1 $W/old.err)"
+note "refused: plain lines without -u, and the old \"s u D\" form"
+
+# --range: A-B is [A, B), repeatable
+"$T" $C $S -u 5 --range 100-400 --range 2000-2100 --out $W/rg > /dev/null 2> $W/rg.err
+awk '($1 >= 100 && $1 < 400) || ($1 >= 2000 && $1 < 2100)' $W/ref.sorted > $W/rg.want
+cmp -s <(sort -n $W/rg.results.txt) $W/rg.want || bad "--range: results differ"
+note "--range 100-400 --range 2000-2100: $(wc -l < $W/rg.want) results, as in the reference"
+
+# --intervals 1: one interval per survivor, then "s uD"; a rerun has nothing to do
+"$T" $C $S -u 5 --intervals 1 --out $W/iv1 > /dev/null 2> $W/iv1.err
+niu=$(grep -c ' u' $W/iv1.results.txt)
+join <(awk '/ u/ {print $1, substr($2, 2)}' $W/iv1.results.txt | sort -k1,1) \
+     <(sort -k1,1 $W/ref.sorted) | awk '$3 ~ /^[0-9]+$/ && $3 <= $2' > $W/iv1.incons
+[ "$niu" -gt 0 ] && [ ! -s $W/iv1.incons ] || bad "--intervals 1: $niu u lines, inconsistent: $(head -2 $W/iv1.incons)"
+grep -v ' u' $W/iv1.results.txt | grep -v -x -F -f $W/ref.sorted > $W/iv1.diff
+[ -s $W/iv1.diff ] && bad "--intervals 1: factors differ: $(head -2 $W/iv1.diff)"
+"$T" $C $S -u 5 --intervals 1 --out $W/iv1 > /dev/null 2> $W/iv1b.err
+grep -q "done: nothing to do" $W/iv1b.err || bad "--intervals 1 rerun: $(tail -1 $W/iv1b.err)"
+note "--intervals 1: $niu give-ups at the end of their first interval, consistent; the rerun has nothing to do"
 
 # one prefix for both stages: the second run continues the "uD" lines
 cp $W/st1.results.txt $W/one.results.txt
-"$T" $C $S --out $W/one > /dev/null 2> $W/one.err
+"$T" $C $S -u 5 --out $W/one > /dev/null 2> $W/one.err
 grep -q "continue past the degree they reached" $W/one.err \
   || bad "same prefix: no continuation note"
 awk '{last[$1] = $0} END {for (s in last) print last[s]}' $W/one.results.txt | sort -n > $W/one.last
@@ -73,20 +108,61 @@ cmp -s $W/one.last $W/ref.sorted || bad "same prefix: final lines != the referen
 note "one --out for both stages: continued from the degrees reached, final lines == reference"
 
 # stage 1 again: nothing to do
-"$T" $C $S --maxd $D --out $W/st1 > /dev/null 2> $W/again.err
+"$T" $C $S -u 5 --maxd $D --out $W/st1 > /dev/null 2> $W/again.err
 grep -q "done: nothing to do" $W/again.err || bad "stage 1 rerun: $(tail -1 $W/again.err)"
 note "stage 1 rerun with the same --maxd: nothing to do"
 
 # -z: the give-up lines carry the degree too (linear schedule, q = 3, 6, 9:
 # two intervals of m = 6, then q > 8 gives up at 5 + 18 + 36 = 59)
-"$T" $C $S --sched linear --m 6 --q0 3 -z 8 --out $W/z > /dev/null 2> $W/z.err
+"$T" $C $S -u 5 --sched linear --m 6 --q0 3 -z 8 --out $W/z > /dev/null 2> $W/z.err
 nz=$(grep -c ' u' $W/z.results.txt); nzd=$(grep -c -E '^[0-9]+ u59$' $W/z.results.txt)
 [ "$nz" -gt 0 ] && [ "$nz" = "$nzd" ] || bad "-z: $nz u lines, $nzd of them \"s u59\""
 note "-z: $nz give-ups, each \"s u59\""
 
+# stream mode, a pipe with a pause: input arrives in two parts
+( head -40 $S; sleep 3; tail -n +41 $S ) |
+  "$T" $C - -u 5 --stdin-timeout 30 --out $W/sp > /dev/null 2> $W/sp.err
+cmp -s <(sort -n $W/sp.results.txt) $W/ref.sorted || bad "stream (pipe): results differ"
+grep -q "standard input: end of input" $W/sp.err || bad "stream (pipe): no end-of-input note"
+note "stream mode, pipe with a 3 s pause: all $(wc -l < $W/ref.sorted) results, ended by the writer closing"
+
+# stream mode, the idle timeout: the writer stays open, silent
+t0=$(date +%s)
+( head -10 $S; sleep 9 ) |
+  "$T" $C - -u 5 --stdin-timeout 3 --out $W/st > /dev/null 2> $W/st.err
+t1=$(date +%s)
+grep -q "no new line within --stdin-timeout" $W/st.err && [ $(wc -l < $W/st.results.txt) = 10 ] \
+  || bad "stream (idle timeout): $(wc -l < $W/st.results.txt) results, $(grep 'standard input' $W/st.err)"
+note "stream mode, idle writer: stopped after --stdin-timeout 3 with the first 10 results ($((t1 - t0)) s; the writer then sleeps on)"
+
+# stream mode, a growing file followed like tail -F
+head -30 $S > $W/grow.txt
+( sleep 3; tail -n +31 $S >> $W/grow.txt ) &
+"$T" $C - -u 5 --stdin-timeout 8 --out $W/gr < $W/grow.txt > /dev/null 2> $W/gr.err
+wait
+cmp -s <(sort -n $W/gr.results.txt) $W/ref.sorted || bad "stream (growing file): $(wc -l < $W/gr.results.txt) results"
+note "stream mode, a file that grows after 3 s: all results"
+
+# --workers (CPU build): the same results, one results file
+if "$T" --version | grep -q "CPU build"; then
+  "$T" $C $S -u 5 --workers 3 --out $W/wk > /dev/null 2> $W/wk.err; rc=$?
+  cmp -s <(sort -n $W/wk.results.txt) $W/ref.sorted && [ $rc = 0 ] \
+    && grep -q "done (3 workers)" $W/wk.err || bad "--workers 3: rc=$rc, $(tail -1 $W/wk.err)"
+  "$T" $C $S -u 5 --workers 3 --out $W/wk > /dev/null 2> $W/wk2.err
+  grep -q "done: nothing to do" $W/wk2.err || bad "--workers rerun: $(tail -1 $W/wk2.err)"
+  ( head -50 $S; sleep 3; tail -n +51 $S ) |
+    "$T" $C - -u 5 --workers 2 --stdin-timeout 30 --out $W/wks > /dev/null 2> $W/wks.err
+  cmp -s <(sort -n $W/wks.results.txt) $W/ref.sorted || bad "--workers 2 + stream: results differ"
+  note "--workers 3: results == reference, one results file, the rerun has nothing to do; --workers 2 in stream mode too"
+else
+  "$T" $C $S -u 5 --workers 2 --out $W/wk > /dev/null 2> $W/wk.err; rc=$?
+  [ $rc = 1 ] && grep -q 'for tsfactor_cpu' $W/wk.err || bad "GPU build accepted --workers"
+  note "--workers: refused by the GPU build, as intended"
+fi
+
 # bad lines are refused
 printf '17\n19 foo\n' > $W/bad.txt
-"$T" $C $W/bad.txt --out $W/bad > /dev/null 2> $W/bad.err; rc=$?
+"$T" $C $W/bad.txt -u 5 --out $W/bad > /dev/null 2> $W/bad.err; rc=$?
 [ $rc = 1 ] && grep -q 'line 2: "19 foo" is not a survivor line' $W/bad.err \
   || bad "a bad line: rc=$rc $(head -1 $W/bad.err)"
 printf '17 u2300\n' > $W/past.txt

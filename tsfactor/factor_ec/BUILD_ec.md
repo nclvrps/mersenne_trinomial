@@ -5,6 +5,10 @@ directory; **`factor_ec`** is that program with error checking and, since
 3.01, factor_modified's faster squaring and `-Z` (`factor_ec.cpp` =
 `factor.cpp` + `factor_ec.patch`).
 
+## 3.03 (tsfactor round 13)
+
+`--version` prints `factor_ec 3.03`.  Nothing else changed.
+
 ## 3.02 (tsfactor round 12)
 
 `-h`, `--help` and `-?` print the usage text (exit status 0); before, only a

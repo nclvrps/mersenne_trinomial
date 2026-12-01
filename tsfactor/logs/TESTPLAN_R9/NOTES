@@ -1,0 +1,58 @@
+Step 3: Based on the logs here, I believe the default for tsfactor_gpu needs to be --pend-max 1 rather than --pend-max 4, and we should consider removing this command-line option altogether.
+
+The default value of --pend-max 4 hurts the wall-clock time quite a lot and wastes GPU work, and even --pend-max 2 is very unfavorable.
+
+The --pend-max option dates from the original version of trinomial_scan (currently in the oldsrc subdirectory) which was the predecessor of tsfactor (now tsfactor_gpu), and the code evolved a lot since then, so it might not have a use case anymore.
+
+Even if wall-clock time were not directly affected, and even if it was run in the cloud where the cost is purely on a per-hour basis with no separate billing for electrical power, the GPU may be throttled occasionally to save power, as we found in an earlier round when testing coarse_sieve on a T4 in the cloud, so doing wasted work may be more likely to trigger throttling.
+
+
+# no --pend-max specified in the command line, default value of 4 was used:
+r=136279841 -u 55 m=42 gcd-threads=3 pend-max=4
+== s=266 done in 105.1 s (8778 degrees) ==
+== s=588 done in 241.3 s (18522 degrees) ==
+== s=635 done in 180.4 s (9492 degrees) ==
+
+r=136279841 -u 55 m=42 gcd-threads=3 pend-max=1
+== s=266 done in 29.0 s (756 degrees) ==
+== s=588 done in 31.4 s (882 degrees) ==
+== s=635 done in 29.7 s (882 degrees) ==
+
+r=136279841 -u 55 m=42 gcd-threads=3 pend-max=2
+== s=266 done in 45.0 s (2352 degrees) ==
+== s=588 done in 58.6 s (4032 degrees) ==
+== s=635 done in 64.4 s (4242 degrees) ==
+
+----------------
+
+Step 5: I used --pend-max 1 with tsfactor_gpu, for reasons mentioned above in Step 3
+
+Even with a degree-16837 factor for s=2331, the GPU easily caught up to the output of the CPU. Increasing the number of CPU workers has diminishing returns due to memory bandwidth contention. In practice, the GPU will either need to be fed input produced on other CPU-only machines, or it would need to directly process some degree-55 survivors itself if there are no degree-279+ survivors available.
+
+However, that is not really relevant here because the purpose was to test stream mode, and it worked.
+
+----------------
+
+Step 6:
+
+If the name of the checkpoint file is readily available, it might be helpful to mention it by name in the informational message:
+k_r136279841_s588.ckpt
+
+----------------
+
+Step 7:
+
+I ran it with range 1-1000 because there are only three degree-55 survivors in the range 500-700.
+
+# The results were as expected:
+$ ls cpustage[01].results.txt remnants.results.txt remnants.txt results.txt
+ls: cannot access 'remnants.txt': No such file or directory
+ls: cannot access 'results.txt': No such file or directory
+cpustage0.results.txt  cpustage1.results.txt  remnants.results.txt
+
+----------------
+
+Step 8:
+
+Unexpected behavior:
+See Step 3 above for the --pend-max issue

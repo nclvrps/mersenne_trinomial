@@ -4486,10 +4486,14 @@ static int selftest_main(const char *engine) {
     return fail ? 1 : 0;
 }
 
+// the release version (a string); 1.0: the first release (2026-11-30)
+#define COARSE_SIEVE_VERSION "1.0"
+
 static void usage(const char *prog) {
     fprintf(stderr,
         "usage: %s <r> <degrees> <out_prefix> [options]\n"
         "       %s --selftest [tower|ph|rr]\n"
+        "       %s --version | --help\n"
         "  <degrees>  D1-D2 (degrees D1..D2) or D (degree D alone); a run from\n"
         "             scratch starts at 2, a run starting at D1 > 2 needs\n"
         "             --load with the survivors of a run through D1-1\n"
@@ -4512,7 +4516,7 @@ static void usage(const char *prog) {
         "examples:\n"
         "  %s 136279841 2-46 out2-46\n"
         "  %s 136279841 47 out47 --load out2-46.survivors.txt\n",
-        prog, prog, CKPT_DEFAULT_MINS, WD_DEFAULT_MINS, prog, prog);
+        prog, prog, prog, CKPT_DEFAULT_MINS, WD_DEFAULT_MINS, prog, prog);
 }
 
 // "D" or "D1-D2", 2 <= D1 <= D2 <= KEY_MAX_DEGREE
@@ -4608,6 +4612,15 @@ int main(int argc, char **argv) {
     }
     if (argc >= 2 && !strcmp(argv[1], "--selftest"))
         return selftest_main(argc >= 3 ? argv[2] : nullptr);
+    if (argc >= 2 && !strcmp(argv[1], "--version")) {
+        printf("coarse_sieve %s\n", COARSE_SIEVE_VERSION);
+        return 0;
+    }
+    if (argc >= 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help") ||
+                      !strcmp(argv[1], "-?"))) {
+        usage(argv[0]);
+        return 0;
+    }
     if (argc < 4) { usage(argv[0]); return 1; }
 
     char *rend = nullptr;

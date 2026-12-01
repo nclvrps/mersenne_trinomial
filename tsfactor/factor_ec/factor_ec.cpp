@@ -34,7 +34,7 @@ Versions of this modified file (not official gf2x versions):
 
 /* Finds smallest irreducible factor of trinomial over GF(2) */
 
-#define GF2X_FACTOR_VERSION 3.02
+#define GF2X_FACTOR_VERSION 3.03
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1113,7 +1113,7 @@ usage (int status = 1)
   fprintf (stderr, "   -eci0   - skip the check of the h-table initialisation\n");
   fprintf (stderr, "             (k+m squarings and one product per s value)\n");
   fprintf (stderr, "   -ecfault N / -ecfaultinit - flip one bit (testing the checker)\n");
-  fprintf (stderr, "   -h, --help, -? - this text\n");
+  fprintf (stderr, "   -h, --help, -? - this text;  --version - the version\n");
   exit (status);
 }
 
@@ -1164,6 +1164,11 @@ main (int argc, char *argv[])
       if (strcmp (argv[1], "-h") == 0 || strcmp (argv[1], "--help") == 0 ||
           strcmp (argv[1], "-?") == 0)
         usage (0);
+      else if (strcmp (argv[1], "--version") == 0)
+        {
+          printf ("factor_ec %1.2f\n", GF2X_FACTOR_VERSION);
+          exit (0);
+        }
       else if (strcmp (argv[1], "-v") == 0)
         {
           verbose ++;

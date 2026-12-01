@@ -1,0 +1,44 @@
+$ cd irred
+
+$ make
+cc -O3 -march=native -fopenmp -Wall -Wextra -o build/irred_cpu irred/irred.c -lm
+cc -O3 -fopenmp -Wall -Wextra -o build/irred_cpu_generic irred/irred.c -lm
+cc -O1 -g -fopenmp -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -fno-omit-frame-pointer -o build/irred_cpu_asan irred/irred.c -lm
+cc -O3 -march=native -fopenmp -Wall -Wextra -DIRRED_GPU -c -o build/irred_gpu.o irred/irred.c
+nvcc -O3 -arch=native -I../include -o build/irred_gpu irred/irred_gpu.cu build/irred_gpu.o \
+    -lm -Xcompiler -fopenmp
+
+
+$ make selftest
+build/irred_cpu --selftest | tail -1
+selftest passed
+build/irred_cpu --selftest --isa avx2 | tail -1
+selftest passed
+build/irred_cpu --selftest --isa generic | tail -1
+selftest passed
+build/irred_cpu --selftest --nt | tail -1
+selftest passed
+build/irred_cpu_generic --selftest | tail -1
+selftest passed
+build/irred_cpu_asan --selftest | tail -1
+selftest passed
+build/irred_cpu --selftest --threads 2 | tail -1
+selftest passed
+build/irred_cpu_asan --selftest --threads 3 | tail -1
+selftest passed
+
+$ build/irred_gpu --selftest | tail -1
+selftest passed
+
+
+$ build/irred_cpu --version
+irred_cpu 1.0 (20261130, CPU build)
+
+$ build/irred_gpu --version
+irred_gpu 1.0 (20261130, GPU build)
+
+
+$ build/irred_cpu -? #| head -2
+Usage: irred_cpu [options] r s
+  Tests x^r + x^s + 1 over GF(2) for irreducibility.

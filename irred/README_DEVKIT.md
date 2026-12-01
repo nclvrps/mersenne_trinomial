@@ -1,4 +1,4 @@
-# irred — round 5 (irred 0.24, 2026-11-28)
+# irred — round 6 (irred 1.0, 2026-11-30)
 
 Everything needed to continue work on `irred` — in the same conversation or
 a new one — and for Gord to build, test and run it. (This directory of the
@@ -6,6 +6,11 @@ repository is what used to be shipped as the irred devkit.)
 
 ## State of the work
 
+* **irred 1.0** (round 6): the first release. It is 0.24 plus
+  `--version` (`irred_cpu 1.0 (20261130, CPU build)`) and `-?` for help,
+  with a version string per build. Gord's round-5 run (`logs/TESTPLAN_R5/`)
+  passed everything; the masked kernels time as before. Handoff §4d;
+  `docs/TESTPLAN.md` (round 6: a few minutes).
 * **irred 0.24** (round 5): small changes after Gord's round-4 run, in
   which irred_gpu confirmed x^136279841 + x^12338357 + 1 irreducible in
   4.2 h (k2 kernel, 0.109 ms per squaring with checking; every 1M residue
@@ -35,10 +40,10 @@ repository is what used to be shipped as the irred devkit.)
 * 0.21 (round 2) added Gerbicz error checking, the start-up map check,
   `--threads` and `--nt`. It confirmed x^136279841 + x^12338357 + 1
   irreducible on Gord's machine.
-* Documents: `docs/irred_handoff.md` (the complete record, rounds 1–5:
+* Documents: `docs/irred_handoff.md` (the complete record, rounds 1–6:
   algorithm, the 0.14 bug, error-checking mathematics, the GPU build,
   measurements, verification ledger, next steps) and `docs/TESTPLAN.md`
-  (round 5: build, GPU tests, the kernels after the change).
+  (round 6: build, selftests, --version).
 
 ## Layout
 
@@ -46,7 +51,7 @@ repository is what used to be shipped as the irred devkit.)
     Makefile                  make / make test / make selftest / cmp / sweep /
                               ckpt / bug014 / bench; make gpu / emul /
                               gputest / emultest  (builds into build/)
-    irred/irred.c             irred 0.24: the program (the CPU build irred_cpu
+    irred/irred.c             irred 1.0: the program (the CPU build irred_cpu
                               is this file alone); with -DIRRED_GPU the GPU
                               build's driver
     irred/irred_gpu.cu        the GPU backend (CUDA; also compiles under the
@@ -55,7 +60,7 @@ repository is what used to be shipped as the irred devkit.)
                               tsfactor's original fused kernel and the
                               k2/k4/k8 kernels; shared with tsfactor_gpu
     docs/
-      irred_handoff.md        complete record, rounds 1-5
+      irred_handoff.md        complete record, rounds 1-6
       TESTPLAN.md             steps for the real machine
     tools/
       ref.c                   naive O(r^2) bit-at-a-time reference: prints the
@@ -86,7 +91,7 @@ repository is what used to be shipped as the irred devkit.)
                               reference, CPU agreement, checkpoints between
                               the builds, fault sweeps (--full: r = 136279841)
     logs/                     outputs of the validation runs quoted in the docs
-                              (round4/: this round's; TESTPLAN_R*/: Gord's)
+                              (round6/: this round's; TESTPLAN_R*/: Gord's)
 
 ## Rebuilding the validation from scratch
 
@@ -107,8 +112,8 @@ ignored with a note.
 
 ## Notes for a future round
 
-* **Start here:** `docs/irred_handoff.md` §4b–§4c (the GPU build and its
-  results on Gord's card) and §6 (open items).
+* **Start here:** `docs/irred_handoff.md` §4b–§4d (the GPU build, its
+  results on Gord's card, 1.0) and §6 (open items).
 * The tsfactor devkit (`errorcheck_handoff.md` §4) has the h-table version
   of the XOR Gerbicz check; irred's single-chain version is simpler and is
   derived in irred_handoff §3.1.

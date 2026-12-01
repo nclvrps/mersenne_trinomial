@@ -1,0 +1,36 @@
+# The commands differed slightly from the versions in TESTPLAN_R9.md step 5
+
+
+s ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 \
+        --range 2000-4000 --workers 4 --out w5
+
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+...
+3941 143 pe78ec8d57d9fe65936cac55317fead28fc77
+worker 3: error checking: 304 blocks and 57 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 19 gcd(s) certified, 0 not certified
+worker 3: done: 14 found, 5 u
+3947 98 p6f6991c028b8eecf45689ea5b
+worker 2: error checking: 320 blocks and 60 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 20 gcd(s) certified, 0 not certified
+worker 2: done: 18 found, 2 u
+3948 62 p6b102f5aa09794b7
+worker 1: error checking: 320 blocks and 60 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 20 gcd(s) certified, 0 not certified
+worker 1: done: 14 found, 6 u
+3969 112 p10de59933e7ce930e835f910873bb
+worker 4: error checking: 320 blocks and 60 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 20 gcd(s) certified, 0 not certified
+worker 4: done: 17 found, 3 u
+done (4 workers): 63 found, 16 u
+
+
+$ ./tsfactor_gpu 136279841 - --stdin-timeout 600 --out g5 --pend-max 1 < w5.results.txt
+
+standard input: no new line within --stdin-timeout; stopping
+error checking: 879 blocks and 136 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 21 gcd(s) certified, 0 not certified
+done: 16 found, 0 u

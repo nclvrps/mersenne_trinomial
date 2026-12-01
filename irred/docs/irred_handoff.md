@@ -1,4 +1,4 @@
-# irred — handoff (complete record, Rounds 1–5)
+# irred — handoff (complete record, Rounds 1–6)
 
 Fork of R. P. Brent's `irred` 3.15 (2003), now in
 `github.com/nclvrps/mersenne_trinomial`, subdirectory `irred/`.
@@ -10,11 +10,12 @@ irreducible iff the original is.
 
 Since round 4 (0.23) there is also a GPU build, `irred_gpu`, which works
 modulo x^r + x^smod + 1 with smod = min(s, r−s) (§4b). Since round 5
-(0.24) the CPU build is called `irred_cpu` (it was `irred`).
+(0.24) the CPU build is called `irred_cpu` (it was `irred`). Since round 6
+both builds are version 1.0, the first release.
 
 This file supersedes the earlier versions of `claude/irred_handoff.md` in
 the Brent trinomials project (Round 1, 2026-11-17; Rounds 1–2, 2026-11-19;
-Rounds 1–3, 2026-11-25; Rounds 1–4, 2026-11-27).
+Rounds 1–3, 2026-11-25; Rounds 1–4, 2026-11-27; Rounds 1–5, 2026-11-28).
 
 ---------------------------------------------------------------------------
 ## 0. Where things stand
@@ -27,7 +28,8 @@ Rounds 1–3, 2026-11-25; Rounds 1–4, 2026-11-27).
 | 0.21 | 2026-11-19 | Round 2: Gerbicz error checking, map check, `--threads`, `--nt` |
 | 0.22 | 2026-11-25 | Round 3: 0.20 checkpoints no longer read (and never overwritten), `--nt` automatic, `--stop-after` |
 | 0.23 | 2026-11-27 | Round 4: the GPU build `irred_gpu` (driver + CPU/GPU backends); `irred/irred.c`, `irred/irred_gpu.cu`, `gf2_trin_sqr.cuh` |
-| **0.24** | **2026-11-28** | **Round 5: CPU build renamed `irred_cpu`; kernels in the top-level `include/` (shared with tsfactor_gpu), rare terms masked; labelled injected faults; sampled GPU sweeps** |
+| 0.24 | 2026-11-28 | Round 5: CPU build renamed `irred_cpu`; kernels in the top-level `include/` (shared with tsfactor_gpu), rare terms masked; labelled injected faults; sampled GPU sweeps |
+| **1.0** | **2026-11-30** | **Round 6: the first release; `--version`, `-?`; versions per build** |
 
 * **Round 5 (0.24, §4c), from Gord's round-4 test plan.** irred_gpu
   confirmed x^136279841 + x^12338357 + 1 irreducible in about 4.2 hours
@@ -72,7 +74,7 @@ Rounds 1–3, 2026-11-25; Rounds 1–4, 2026-11-27).
 ---------------------------------------------------------------------------
 ## 1. The program
 
-### 1.1 Usage (0.24)
+### 1.1 Usage (1.0)
 
     irred_cpu [options] r s        (the CPU build; called irred before 0.24)
     irred_gpu [options] r s        (the GPU build)
@@ -83,7 +85,8 @@ Rounds 1–3, 2026-11-25; Rounds 1–4, 2026-11-27).
     --nt, --no-nt (streaming stores in the SIMD interleave; default: on
                    when the two squaring buffers, r/4 bytes, exceed the L3)
     --stop-after N (stop after N squarings of this run, as on SIGTERM)
-    --isa auto|avx512|avx2|generic      --selftest      -h, --help
+    --isa auto|avx512|avx2|generic      --selftest      -h, --help, -?
+    --version     (1.0: e.g. "irred_cpu 1.0 (20261130, CPU build)")
     error checking: --no-ec  --ec-block L  --ec-window N  --ec-retries N
                     --map-checks N  --seed N  --ec-fault SITE:N (testing)
     GPU build only: --device N  --sq-kernel auto|fused|k2|k4|k8  --cpu
@@ -639,6 +642,33 @@ processes, about 10 minutes at a CUDA process's ~1 s start-up. Logs:
 the input as well (7170 cases; with the term-3 mask removed it fails at
 once).
 
+## 4d. Round 6 (1.0, 2026-11-30)
+
+**What Gord's run of round 5 showed** (`logs/TESTPLAN_R5/`):
+* **Build:** gcc and nvcc build everything with no warning.
+* **Tests:** the eight selftests pass; the GPU selftest's provoked
+  failures now say "a fault injected on purpose"; `make gputest` passes
+  8 of 8 with the sampled sweeps.
+* **Kernels after the masks:** k2 0.138 ms, k4 0.139, k8 0.155, fused 0.241,
+  against round 4's 0.133 / 0.137 / 0.168 / 0.240. That is within noise:
+  the masks cost nothing measurable.
+* **Residues:** at 2000–10000 they are those of rounds 3–4; 0.11 ms per
+  squaring with checking, an ETA of 4.2 h.
+
+**Changes (1.0).** Gord asked for version strings in every program of the
+repository, with 1.0 for irred at its next change. This is that change:
+* **`--version`** prints `irred_cpu 1.0 (20261130, CPU build)` (or
+  `irred_gpu …, GPU build`) and exits.
+* **`-?`** is a third spelling of `--help`.
+* **`IRRED_VERSION`** is set per build, so the two can diverge later.
+
+Nothing else changed: the arithmetic, the checks and the checkpoint
+format (version 2) are those of 0.24, and 0.24 checkpoints resume. tsfactor
+round 13 and coarse_sieve 1.0 gained `--version` in the same round.
+
+**Validation (sandbox):** `make test` and `make emultest` pass, and both
+`--version` lines are as above. Logs: `logs/round6/`.
+
 ---------------------------------------------------------------------------
 ## 5. Verification ledger
 
@@ -686,12 +716,17 @@ fix of the stray `cd`), the kernel timings (k2 fastest), the residues at
 2000–30000, and the full recheck of s = 12338357 in 4.2 h: irreducible,
 every squaring checked, every 1M residue equal to the CPU run (§4c).
 
-**Round 5 (0.24), verified in the sandbox:** §4c.
+**Round 5 (0.24), verified in the sandbox:** §4c. **On Gord's machine**
+(round-5 test plan): builds without warnings, both selftests, gputest 8/8
+with the sampled sweeps, the masked kernels at the same speed (k2
+0.138 ms) and the same residues at 2000–10000 (§4d).
+
+**Round 6 (1.0), verified in the sandbox:** `make test`, `make emultest`,
+`--version` (§4d).
 
 **Not verified:**
 
-* 0.24's masked kernels on the real card (TESTPLAN step 3: speed and the
-  residues).
+* 1.0's `--version` on Gord's machine (TESTPLAN round 6).
 * Non-x86 builds (the portable path is tested via `--isa generic`, but not
   on another architecture).
 

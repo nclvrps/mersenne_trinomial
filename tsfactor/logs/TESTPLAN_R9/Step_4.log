@@ -1,0 +1,248 @@
+# symbolic link to out55.survivors.txt created
+
+
+$ date; ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 --range 0-2000 --workers 6 --out w6; date
+Mon Nov 30 12:55:14 EST 2026
+tsfactor_cpu 1.0 (round 13, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w6.ec.log
+62 survivors from out55.survivors.txt; 2185619 line(s) outside --range
+tuning: m=17 (t_sq 3.287 ms per slot, t_mul 940.8 ms) (3.4 s)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=17 gcd-threads=1 pend-max=1 workers=6
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+96 94 p68beaa99db49e829b5b74fc5
+198 59 pa8d226642faa0e5
+138 103 pbf928ba88d5c1688997e20c681
+215 114 p6c33fd6e5447a2c16b018f357f6db
+65 56 p13f8b927cc964a7
+41 124 p11c82a67cbf4783ec17dfa21bcdb8fc3
+216 62 p67d6ba3ccf1559d9
+264 66 p52a20a8a267e40f4b
+278 141 p3ab370c46aadaf524604a758c7760b21bd85
+279 117 p2f0b2fbca3fd941bd3668baef7a879
+320 74 p4855d483a53d52f8989
+266 u293
+444 81 p281119ec5f8122a0373c5
+335 170 p6095e864bca5ddad623c324a2dd6d537b8cc9830881
+693 120 p12fb9e12de3d2446b69150e26aa0b2d
+worker 1: error checking: 29 blocks and 9 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 3 gcd(s) certified, 0 not certified
+worker 1: interrupted: 3 found, 0 u; exiting (in-flight GCDs abandoned)
+713 140 p18e6a0e795213bfbbbbeda7fe4c798a4f391
+588 u293
+worker 6: error checking: 37 blocks and 11 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 6: error checking: 4 gcd(s) certified, 0 not certified
+worker 6: interrupted: 2 found, 1 u; exiting (in-flight GCDs abandoned)
+worker 3: error checking: 37 blocks and 11 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 4 gcd(s) certified, 0 not certified
+worker 3: interrupted: 2 found, 1 u; exiting (in-flight GCDs abandoned)
+714 68 p10800e1fab8151948b
+716 244 p1623227ca0c3239d924cc00b9017f742aae221942470c0c4bced820266cf83
+worker 4: error checking: 46 blocks and 12 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 4 gcd(s) certified, 0 not certified
+worker 4: interrupted: 4 found, 0 u; exiting (in-flight GCDs abandoned)
+worker 5: error checking: 55 blocks and 13 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 5: error checking: 4 gcd(s) certified, 0 not certified
+worker 5: interrupted: 4 found, 0 u; exiting (in-flight GCDs abandoned)
+635 u293
+worker 2: error checking: 36 blocks and 11 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 4 gcd(s) certified, 0 not certified
+worker 2: interrupted: 2 found, 1 u; exiting (in-flight GCDs abandoned)
+interrupted (6 workers): 17 found, 3 u
+Mon Nov 30 13:02:02 EST 2026
+
+
+# The above was interrupted with:
+$ for i in $(pgrep tsfactor_cpu); do kill -s TERM $i; done
+
+
+$ date; ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 --range 0-2000 --workers 6 --out w6; date
+Mon Nov 30 13:02:11 EST 2026
+tsfactor_cpu 1.0 (round 13, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w6.ec.log
+62 survivors from out55.survivors.txt; 2185619 line(s) outside --range
+20 already completed in w6.results.txt
+6 survivor(s) of the lists have checkpoints and go first
+tuning: from the checkpoint of s=728 (made by this binary on this device): m=17 (t_sq 3.287 ms per slot, t_mul 940.8 ms)
+memory: h-table 292 MB, scratch 227 MB, snapshots 276 MB each (up to 7, --hsnap-mb 2048)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=17 gcd-threads=1 pend-max=1 workers=6
+note: s=836 resumes with the checkpoint's m=14 (this run's m is 17)
+note: s=819 resumes with the checkpoint's m=14 (this run's m is 17)
+note: s=797 resumes with the checkpoint's m=14 (this run's m is 17)
+note: s=803 resumes with the checkpoint's m=14 (this run's m is 17)
+836 252 p1f3b628e993b1d228dfce3233cb37d8155dc650ec6268b0bb8e8d5bdde23ec6d
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+797 209 p25a84ba85695c9174a874599376d5bc366ec2e18e4dbcf5068f73
+819 58 p6f329e21f656e93
+803 146 p456c4c862c676a9e82eaad81834682e47e403
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+728 u293
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+843 u293
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+887 85 p3f7ca8737c5d87f4acb363
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+971 68 p1a56b4c9352be0bd3d
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+864 108 p127a85ba74ceba05e63da4e82dd3
+992 56 p1805b9433506f19
+1001 133 p2153ee194ca6a0097aaac7dc771ce13d7d
+1008 113 p2cc01e29105c60e703bac4c4abad7
+1052 64 p13075faf6fcf74bff
+1095 88 p190c2a209e3085306d3bc6f
+1098 100 p1fe64e2c4aabf8283044ef81f3
+1134 u279
+1175 204 p1465a81659f755d1a343efa2941fbeaf17e884274414082918df
+1178 79 paf4e8db46383110e9c5b
+1188 57 p3113f47ee14351f
+1256 194 p68a59740ff49fa44927bdd65dad9a9fe81c7aa631933d1cad
+1283 59 pd15f6c256e0170b
+1305 107 pb24e9f93ff1135f3ec2f436c90f
+1442 59 pb4e601fddb82ed5
+1395 u279
+1491 u279
+1500 u279
+1538 117 p3dfae61d91e677e83c4766fc9acf4f
+1556 u279
+1658 u279
+1671 174 p51bde44039d5a4663e73e20196b33b89c113d889e7e1
+1704 60 p15720ea4e39f1321
+1685 79 p81dd04be4b1c42852301
+1721 65 p3aa7a94b3e9d3350f
+1734 125 p311da516785369bf69d7a4715211dddb
+1749 u279
+1773 93 p3e9e2d1d670436afe85e17c5
+1830 110 p527ad6b6556bc3c40b197c36d6cb
+worker 2: error checking: 103 blocks and 20 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 7 gcd(s) certified, 0 not certified
+worker 2: done: 6 found, 1 u
+1815 94 p544376945f81fbe7def399b7
+worker 6: error checking: 103 blocks and 20 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 6: error checking: 7 gcd(s) certified, 0 not certified
+worker 6: done: 6 found, 1 u
+1841 u279
+worker 3: error checking: 112 blocks and 21 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 7 gcd(s) certified, 0 not certified
+worker 3: done: 6 found, 1 u
+1848 187 pb8437cde85b765e2095961ee77ca39791f8c03903cb5f83
+worker 5: error checking: 112 blocks and 21 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 5: error checking: 7 gcd(s) certified, 0 not certified
+worker 5: done: 5 found, 2 u
+1953 74 p60bff65e8fbc43e9c0d
+worker 4: error checking: 110 blocks and 22 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 8 gcd(s) certified, 0 not certified
+worker 4: done: 4 found, 3 u
+1956 98 p4f6e75ffabf0739147d7425bf
+worker 1: error checking: 109 blocks and 22 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 8 gcd(s) certified, 0 not certified
+worker 1: done: 5 found, 2 u
+interrupted (6 workers): 32 found, 10 u
+Mon Nov 30 13:14:01 EST 2026
+
+# 12:55:14 - 13:02:02 = 408 seconds
+# 13:02:11 - 13:14:01 = 710 seconds
+
+$ cut -d ' ' -f 1 w6.results.txt | sort -n | uniq -d
+    [no output]
+
+
+$ date; ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 --range 0-2000 --workers 6 --out w6_nointerrupt; d
+ate
+Mon Nov 30 13:28:08 EST 2026
+r=136279841 -u 55 m=17 gcd-threads=1 pend-max=1 workers=6
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+...
+1815 94 p544376945f81fbe7def399b7
+worker 5: error checking: 149 blocks and 30 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 5: error checking: 11 gcd(s) certified, 0 not certified
+worker 5: done: 8 found, 2 u
+1830 110 p527ad6b6556bc3c40b197c36d6cb
+worker 6: error checking: 149 blocks and 30 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 6: error checking: 11 gcd(s) certified, 0 not certified
+worker 6: done: 8 found, 2 u
+1841 u279
+worker 2: error checking: 148 blocks and 30 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 11 gcd(s) certified, 0 not certified
+worker 2: done: 6 found, 4 u
+1848 187 pb8437cde85b765e2095961ee77ca39791f8c03903cb5f83
+worker 4: error checking: 167 blocks and 32 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 11 gcd(s) certified, 0 not certified
+worker 4: done: 11 found, 0 u
+1953 74 p60bff65e8fbc43e9c0d
+worker 3: error checking: 158 blocks and 31 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 11 gcd(s) certified, 0 not certified
+worker 3: done: 9 found, 2 u
+1956 98 p4f6e75ffabf0739147d7425bf
+worker 1: error checking: 138 blocks and 29 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 11 gcd(s) certified, 0 not certified
+worker 1: done: 7 found, 3 u
+done (6 workers): 49 found, 13 u
+Mon Nov 30 13:46:23 EST 2026
+
+# 13:28:08 - 13:46:23 = 1095 seconds
+
+$ diff <(sort -t ' ' -k1,1n w6.results.txt) <(sort -t ' ' -k1,2n w6_nointerrupt.results.txt)
+26c26
+< 843 u293
+---
+> 843 u279
+
+
+$ date; ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 --range 0-2000 --workers 4 --out w4_nointerrupt; d
+ate
+Mon Nov 30 13:51:50 EST 2026
+...
+62 survivors from out55.survivors.txt; 2185619 line(s) outside --range
+tuning: m=17 (t_sq 3.240 ms per slot, t_mul 982.6 ms) (3.5 s)
+...
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+block size 14 instead of 17 for the scan 56..279 (one interval): 16 blocks end at --maxd exactly (m=17: at 293)
+1841 u279
+worker 2: error checking: 219 blocks and 44 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 16 gcd(s) certified, 0 not certified
+worker 2: done: 11 found, 4 u
+1848 187 pb8437cde85b765e2095961ee77ca39791f8c03903cb5f83
+worker 1: error checking: 218 blocks and 44 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 16 gcd(s) certified, 0 not certified
+worker 1: done: 12 found, 3 u
+1956 98 p4f6e75ffabf0739147d7425bf
+worker 4: error checking: 256 blocks and 48 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 16 gcd(s) certified, 0 not certified
+worker 4: done: 13 found, 3 u
+1953 74 p60bff65e8fbc43e9c0d
+worker 3: error checking: 256 blocks and 48 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 16 gcd(s) certified, 0 not certified
+worker 3: done: 13 found, 3 u
+done (4 workers): 49 found, 13 u
+Mon Nov 30 14:13:59 EST 2026
+
+# 13:51:50 - 14:13:59 = 1329 seconds
+
+$ diff <(sort -t ' ' -k1,1n w4_nointerrupt.results.txt) <(sort -t ' ' -k1,2n w6_nointerrupt.results.txt)
+9c9
+< 266 u279
+---
+> 266 u293
+21c21
+< 728 u279
+---
+> 728 u293
+

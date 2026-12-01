@@ -1,0 +1,5 @@
+cc -O3 -fopenmp -Wall -Wextra -o build/irred_cpu_generic irred/irred.c -lm
+cc -O1 -g -fopenmp -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -fno-omit-frame-pointer -o build/irred_cpu_asan irred/irred.c -lm
+== nvcc not found: built the CPU programs only (make gpu NVCC=/path/to/nvcc for irred_gpu) ==
+make: Nothing to be done for 'emul'.

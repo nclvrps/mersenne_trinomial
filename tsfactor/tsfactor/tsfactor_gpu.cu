@@ -79,6 +79,10 @@ Some code may have been inspired by:
 #include "gf2_gcd.h"
 #include "gf2_ec.h"
 #include "ts_core.h"
+
+// The release version of this build (a string; the CPU and GPU builds may
+// differ).  1.0: the first release (tsfactor round 13, 2026-11-30).
+#define TSFACTOR_GPU_VERSION "1.0"
 #include "ts_cpu.h"     // the CPU backend: checked against TsGPU by --selftest
 
 // ---------------------------------------------------------------------------
@@ -1117,7 +1121,7 @@ static int cross_backend_suite() {
 
 static int gpu_selftest(int gcd_threads) {
     int bad = 0;
-    printf("tsfactor_gpu selftest (%s, GPU build)\n", TS_ROUND_STR);
+    printf("tsfactor_gpu %s selftest (%s, GPU build)\n", TSFACTOR_GPU_VERSION, TS_ROUND_STR);
     printf("GCD backend: %s\n", gcd_backend());
     bad += gpu_kernel_suites();
     bad += cpu_kernel_suites();
@@ -1369,6 +1373,7 @@ struct GpuPlatform : TsPlatform {
 
     const char *prog() const override { return "tsfactor_gpu"; }
     const char *build() const override { return "GPU build"; }
+    const char *version() const override { return TSFACTOR_GPU_VERSION; }
     std::string fingerprint() override {
         cudaDeviceProp p;
         int dev = device >= 0 ? device : 0;

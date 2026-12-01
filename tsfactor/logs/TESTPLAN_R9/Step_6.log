@@ -1,0 +1,9 @@
+$ ./tsfactor_gpu 136279841 s588.txt -u 279 --out k
+...
+1 survivors from s588.txt
+1 already completed in k.results.txt
+
+*** NOTE: 1 checkpoint(s) for s already finished in k.results.txt are ignored (not deleted): 588 ***
+
+done: nothing to do -- all 1 survivors of s588.txt are in k.results.txt
+NOTE: 1 checkpoint(s) for s already finished in k.results.txt are ignored (not deleted): 588

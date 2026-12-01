@@ -1,0 +1,60 @@
+$ cd tsfactor/tsfactor
+
+$  make
+== NTL: OK (-lntl -lgf2x -lgmp), gf2x called directly ==
+g++ -O3 -march=native -Wall -Wextra -fopenmp -I. -Icommon -I../../include -DHAVE_NTL -DHAVE_GF2X -o tsfactor_cpu tsfactor_cpu.cpp gf2_gcd_ntl.cpp -lntl -lgf2x -lgmp -pthread
+== NTL: OK (-lntl -lgf2x -lgmp), gf2x called directly ==
+nvcc -O3 -arch=native -Xcompiler -march=native -I. -Icommon -I../../include -DHAVE_NTL -DHAVE_GF2X -o tsfactor_gpu tsfactor_gpu.cu gf2_gcd_ntl.cpp -lntl -lgf2x -lgmp -Xcompiler -pthread
+ts_core.h(4796): warning #550-D: variable "rc" was set but never used
+              int rc;
+                  ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+
+$ ./tsfactor_cpu --selftest | tail -1
+SELFTEST: all PASS
+
+
+$ ./tsfactor_gpu --selftest | tail -1
+SELFTEST: all PASS
+
+
+$ ./tsfactor_cpu --version; ./tsfactor_gpu --version
+tsfactor_cpu 1.0 (round 13, CPU build)
+tsfactor_gpu 1.0 (round 13, GPU build)
+
+
+$ ./tsfactor_gpu -? | head -4
+Usage: tsfactor_gpu <r> LIST [LIST...] [-u D] [options]
+       tsfactor_gpu --selftest [--gcd-threads N]
+       tsfactor_gpu --bench <r> [s] [--bench-gcd]
+       tsfactor_gpu --version | --help
+
+
+$ cd ../factor_ec
+
+
+$ make
+g++ -O4 -march=native -fomit-frame-pointer -funroll-loops -fopenmp -DHAVE_CONFIG_H -I.     -Wall -W -MT factor_ec.o -MD -MP -c -o factor_ec.o factor_ec.cpp
+g++ -O4 -march=native -fomit-frame-pointer -funroll-loops -fopenmp -Wall -W -o factor_ec factor_ec.o halfgcd.o -lntl -lgf2x -lgmp
+
+
+$ ./factor_ec --version
+./factor_ec --version
+This is factor version 3.03
+based on NTL version 11.6.0
+factor_ec 3.03
+
+
+$ cd ../../coarse_sieve/src
+
+$ make
+nvcc -O3 -arch=native -Xcompiler -march=native -std=c++17 -I. -Icommon -o coarse_sieve coarse_sieve.cu -Xcompiler -pthread
+
+
+$ ./coarse_sieve --version
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+coarse_sieve 1.0
+
+$ cd ../..

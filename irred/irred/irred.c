@@ -1,7 +1,7 @@
 /* irred.c                                      irred version forked from 3.15
 
 ***********************************************************
-Version 0.24 of forked version (2026):
+Version 1.0 of forked version (2026):
     https://github.com/nclvrps/mersenne_trinomial irred subdirectory
 
 This version includes Gerbicz-style error checking,
@@ -74,7 +74,7 @@ Author: Richard P. Brent (rpb@comlab.ox.ac.uk)
 Dates:  20000528..20030328 (version 3.15)
 
 Author: Gord Palameta (for copyright purposes; actually Claude AI)
-Dates:  May to November 2026 (versions 0.14 to 0.24 of forked version)
+Dates:  May to November 2026 (versions 0.14 to 1.0 of forked version)
 
 Summary:
 
@@ -345,6 +345,10 @@ Comments on different versions:
         the words after a polynomial need not be zero
       - check failures provoked on purpose (--selftest, --ec-fault) say so
 
+    Forked version 1.0 (2026-11-30): the first release
+      - --version (and -? as a third spelling of --help); version strings,
+        separate for the CPU and GPU builds (both 1.0 now)
+
 Compile with, e.g.,
         gcc -O3 -march=native -fopenmp -o irred_cpu irred.c -lm
 (-fopenmp only matters for --threads; without it the program is the same,
@@ -374,8 +378,14 @@ single-threaded.)  The GPU build: make gpu (see the Makefile), i.e.
 #include <omp.h>
 #endif
 
-#define IRRED_VERSION "0.24"
-#define IRRED_DATE    "20261128"
+/* Release versions, strings; the two builds may diverge.  1.0 (2026-11-30)
+   is 0.24 plus --version: the first release. */
+#ifdef IRRED_GPU
+#define IRRED_VERSION "1.0"
+#else
+#define IRRED_VERSION "1.0"
+#endif
+#define IRRED_DATE    "20261130"
 
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
 #define HAVE_X86_SIMD 1
@@ -2084,7 +2094,8 @@ static void usage(FILE *f)
     "                             arrived then (exit status 2; for timing)\n"
     "  --isa auto|avx512|avx2|generic\n"
     "                             interleave code to use (default auto)\n"
-    "  -h, --help                 this message\n"
+    "  -h, --help, -?             this message\n"
+    "  --version                  the version, then exit\n"
     "GPU build (irred_gpu) only:\n"
     "  --device N                 CUDA device (default 0)\n"
     "  --sq-kernel NAME           auto (default: the fastest, timed at start),\n"
@@ -2162,8 +2173,17 @@ int main(int argc, char *argv[])
 
     if (!strcmp(arg, "-v") || !strcmp(arg, "--verbose"))
       verbose = true;
-    else if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
+    else if (!strcmp(arg, "-h") || !strcmp(arg, "--help") ||
+             !strcmp(arg, "-?")) {
       usage(stdout);
+      return EXIT_SUCCESS;
+      }
+    else if (!strcmp(arg, "--version")) {
+#ifdef IRRED_GPU
+      printf("irred_gpu %s (%s, GPU build)\n", IRRED_VERSION, IRRED_DATE);
+#else
+      printf("irred_cpu %s (%s, CPU build)\n", IRRED_VERSION, IRRED_DATE);
+#endif
       return EXIT_SUCCESS;
       }
     else if (!strcmp(arg, "--no-checkpoint") || !strcmp(arg, "--no-ckpt"))
