@@ -5,14 +5,9 @@ that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prim
 
 * **coarse_sieve**: for a given *r*, finds all smallest factors of degree *M* or less, globally across all *s*. Currently *M*&nbsp;=&nbsp;55 is feasible.
 * **tsfactor_cpu, tsfactor_gpu**: for a given *r* and a list of *s*, exhaustively search for the smallest factor of each trinomial.
-* **irred_cpu, irred_gpu**: for a given *r* and *s*, determine whether the trinomial is irreducible.
-If not, the least-significant 16&nbsp;hex digits of the residue are output.
+* **irred_cpu, irred_gpu**: for a given *r* and *s*, determine whether the trinomial is irreducible.  If not, the residue is output.
 * **check_ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
 * **factor_ec** (superseded by tsfactor_cpu)
-* **mersenne_trinomial.py** (optional): runs the tsfactor stages on the coarse_sieve survivors from a config file.
-Since tsfactor 1.0 the programs do this themselves.
-
-Every program prints its version with `--version`, and its options with `--help`.
 
 ## Getting started ##
 
@@ -66,7 +61,7 @@ The **libmisc** subdirectory contains tips for compiling the NTL, GF2X, and GMP 
 and some small patches to enable tuning GF2X properly.
 These tips are specific to Ubuntu 26.04, but may be helpful for other Linux distributions.
 
-In the course of its work, Claude was directed to examine the source code of the GF2X and NTL libraries.
+In the course of its work, Claude was asked to examine the source code of the GF2X and NTL libraries.
 The programs in this repository use the same GPL v3 license as GF2X; the NTL library uses LGPL v2.1
 
 ## Background ##

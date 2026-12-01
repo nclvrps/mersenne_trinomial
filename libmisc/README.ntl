@@ -7,7 +7,7 @@ Installing NTL or compiling it from source
 
 
 # NOTE:
-# Install GF2X first, then NTL.
+# Install gf2x library first, then NTL.
 
 # See https://libntl.org/doc/tour-unix.html
 # and especially https://libntl.org/doc/tour-gf2x.html

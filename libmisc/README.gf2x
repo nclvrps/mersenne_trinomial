@@ -1,5 +1,5 @@
 ============
-Installing GF2X or compiling it from source
+Installing gf2x or compiling it from source
 ============
 
 # This has only been tested on Ubuntu 26.04
@@ -17,11 +17,12 @@ sudo apt install libgf2x-dev
 #######
 # NOTE:
 #######
-# In practice it seems it is really necessary
+# In practice it is really necessary
 # to compile from source and do the tuning.
 # Using the libgf2x-dev package
-# may result in slower runtimes by an order of magnitude
-# when running factor.cpp on r=136279841
+# seems to result in slower runtimes by an order of magnitude
+# when using large polynomials, such as
+# when running apps/factor.cpp with r=136279841
 
 
 # To compile from source instead:
@@ -53,13 +54,13 @@ Username for 'https://gitlab.com':
 cd gf2x
 
 #####################
-# NOTE: make tune-fft will abort below unless these patches are applied:
+# NOTE: in gf2x version 1.3.99, make tune-fft will fail unless these patches are applied:
 
 patch -p1 < gf2x-1.patch
 patch -p1 < gf2x-2.patch
 patch -p1 < gf2x-3.patch
 
-# if unpatched, the result of that abort is that it will just use the defaults in gf2x/gf2x-thresholds.h
+# if unpatched, the result of that failure is that it will just use the defaults in gf2x/gf2x-thresholds.h
 # (which date from 2012)
 ####################
 

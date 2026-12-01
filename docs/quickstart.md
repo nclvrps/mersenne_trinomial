@@ -20,8 +20,13 @@ back by the next program:
 
 ## 1. Build and test
 
-You need gf2x and NTL built from source (the distribution packages are
+You need gf2x and NTL libraries built from source (the distribution packages are
 about 10 times slower), g++, and the CUDA toolkit for the GPU build.
+
+The [libmisc subdirectory](libmisc/) provides tips for compiling
+gf2x, NTL, and GMP libraries from source,
+as well as patches that are needed to permit proper tuning of gf2x version 1.3.99.
+This has only been tested on Ubuntu 26.04
 
     git clone https://github.com/nclvrps/mersenne_trinomial
     cd mersenne_trinomial/tsfactor/tsfactor
@@ -74,7 +79,7 @@ checkpointed survivors first.
 
 * **Long runs:** a survivor can take days. That is normal, and a factor
   of very high degree is worth having (the record is d = 19865299 for
-  r = 74207281).
+  r = 74207281 and s=9788851).
 * **Skipping a survivor:** leave it out of the list or the `--range`. Its
   checkpoint is kept for later, and the program says so.
 
