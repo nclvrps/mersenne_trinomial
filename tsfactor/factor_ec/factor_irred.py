@@ -3,6 +3,23 @@ import os
 import sys
 import argparse
 
+# This illustrates how to use the undocumented "irred" mode of factor.cpp,
+# which still exists in factor_ec
+
+# This mode does not have checkpoint/resume functionality,
+# and the irred_cpu and irred_gpu programs are much better choices now.
+
+# For example:
+#
+# $ ./factor_irred.py 859433 170340
+# ./tsfactor/factor_ec/factor_ec -m 1 -q 1 -f 0 -skip 859432 -s0 170340 -s1 170341 859433
+# This is factor version 3.03
+# based on NTL version 11.6.0
+# Error checking ENABLED: Gerbicz window 8 block(s), fold modulus x^3904+1
+# Using 1 thread(s)
+# 170340 irreducible
+# Error checking: 0 detection(s) / recovery(ies)
+
 def positive_int(value):
     """Custom type checker for argparse to ensure a positive integer."""
     try:
@@ -19,50 +36,33 @@ def main():
         description="""
 Wrapper for factor_ec to output 32-bit residues like irred.
 
-[Bug in original "factor" (not the GNU utility) and factor_ec:
+[Bug in original factor.cpp (not the GNU utility), fixed in factor_ec:
 if x^r + x^s + 1 is irreducible, then
 factor 2.01 will crash with signal 11 (SIGSEGV, segmentation fault)
-instead of correctly printing the residue, which is equal to 1.
-This is fixed in my non-official version 2.02]
+instead of correctly printing "irreducible".]
 """
-    )
-
-    parser.add_argument('-s0', required=True, type=positive_int, 
-        help="r > s0 > 0"
-    )
-
-    parser.add_argument('-s1', required=False, type=positive_int, default=None,
-        help="r > s1 > 0, s1 != s0, default = s0 + 1"
     )
 
     parser.add_argument('r', type=positive_int, 
         help="r > 0"
     )
 
-    parser.add_argument('--path', '-p', type=str, default="tsfactor/factor_ec/factor_ec",
+    parser.add_argument('s', type=positive_int, 
+        help="r > s > 0"
+    )
+
+    parser.add_argument('--path', '-p', type=str, default="./factor_ec",
         help="path to the 'factor_ec' program"
     )
 
     args = parser.parse_args()
 
-    s0_value = args.s0
     r_value = args.r
+    s_value = args.s
 
-    if args.s1 is None:
-        s1_value = s0_value + 1
-    else:
-        s1_value = args.s1
-
-    if s0_value >= r_value:
-        parser.error(f"-s0 ({s0_value}) must be less than r ({r_value}).")
+    if s_value >= r_value:
+        parser.error(f"s ({s_value}) must be less than r ({r_value}).")
         
-    if s1_value >= r_value:
-        parser.error(f"-s1 ({s1_value}) must be less than r ({r_value}).")
-
-    if s1_value == s0_value:
-        parser.error(f"-s1 ({s1_value}) must be different from ({s0_value}).")
-
-    #path_to_factor = "./factor"
     path_to_factor = args.path
 
     hardcoded_args = [
@@ -76,8 +76,8 @@ This is fixed in my non-official version 2.02]
     new_argv = [
         path_to_factor,
         *hardcoded_args,
-        "-s0", str(s0_value),
-        "-s1", str(s1_value),
+        "-s0", str(s_value),
+        "-s1", str(s_value + 1),
         str(r_value)
     ]
 
