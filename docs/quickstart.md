@@ -23,7 +23,7 @@ back by the next program:
 You need gf2x and NTL libraries built from source (the distribution packages are
 about 10 times slower), g++, and the CUDA toolkit for the GPU build.
 
-The [libmisc subdirectory](libmisc/) provides tips for compiling
+The [libmisc subdirectory](../libmisc/) provides tips for compiling
 gf2x, NTL, and GMP libraries from source,
 as well as patches that are needed to permit proper tuning of gf2x version 1.3.99.
 This has only been tested on Ubuntu 26.04
