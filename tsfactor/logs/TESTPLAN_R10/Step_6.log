@@ -1,0 +1,435 @@
+#----------------
+# singleton, with range as originally specified, using default ( --gpu-gcd )
+#----------------
+
+# Note:GPU memory for h-tables is about 1300 MB
+
+$ time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-2000 --out one
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to one.ec.log
+62 survivors from out55.survivors.txt; 2185619 line(s) outside --range
+GPU squaring kernel: k2 0.125 ms (fused 0.232, k4 0.130, k8 0.149; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 229.1 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+...
+error checking: 998 blocks and 248 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 72 gcd(s) certified, 0 not certified
+done: 62 found, 0 u
+
+real    30m2.611s
+user    26m0.568s
+sys     7m51.403s
+
+# no nvidia-smi information was gathered for this run,
+
+
+#----------------
+# pair, with range as originally specified, using default ( --gpu-gcd )
+#----------------
+
+# NOTE: in this run, GPU memory for h-tables was about 2000 MB for one element of the pair, and 1300 MB for the other element.
+
+# NOTE: This run did not complete.
+# It ran under Linux in WSL, and there were a number of Windows windows and apps open.
+# Nearly all of the 8 GB of VRAM was used, and Windows responsiveness became very sluggish.
+# Even though those windows were static and unchanging, they were clearly using a certain amount of VRAM.
+
+# In the end, it hung before completion, after s=843/s=1773.
+# Although "top" showed tsfactor_gpu processes continuing to use CPU,
+# and Windows Task Manager showed continued GPU crunching (and the video card fan was active),
+# no further "s d p<hex>" or "s uD" lines were written either to the terminal or to the results files.
+# Therefore the run was manually terminated.
+# (Would the program have any way of detecting that it is in a "broken" state, and then terminating itself?)
+
+# Because of those additional windows and apps that were active,
+# nvidia-smi showed total VRAM usage in the 7500 to 7600 MiB range out of 8192 MiB total.
+# NOTE: nvidia-smi only showed N/A for memory usage of individual processes,
+# whether it was run in a Linux bash shell under WSL,
+# or whether it was run in Windows PowerShell as either an ordinary user or as administrator.
+# Only total usage was displayed.
+
+
+# For later pair runs after this one, I closed those other apps and windows.
+# However, when the ranges were 0-1000 and 1000-2000 as originally specified, I would consistently get either:
+# one element of the pair using about 2000 MB and the other using about 1300 MB of video memory for h-tables in the GPU memory line,
+# or both would use about 2000 MB,
+# even though the singleton run with range 0-2000 consistently would only use 1300 MB of video memory for h-tables.
+
+# I found that the easiest way to get both elements of the pair to use only about 1300 MB of video memory for h-tables
+# was to increase the range used. I'm not sure why the memory allocation behavior was that way.
+
+# Therefore for future runs I used ranges of 0-6000 versus 0-3000 + 3000-6000.
+
+# Note: I didn't attempt to run this on a T4 in the cloud.
+# That has 16GB of video memory, which would avoid the issue of limited memory,
+# but data center management software would probably do unpredictable throttling and thereby distort benchmarks.
+
+# Note the two "N survivors" lines overwrote each other below
+
+$ time (./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-1000 --out two_a & ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 1000-2000 --out two_b; wait)
+tsfactor_gpu 1.1 (round 14, GPU build)
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and serror checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+napshots verified, reported factors verified; gcd certified
+error checking: detections are logged to two_b.ec.log
+error checking: detections are logged to two_a.ec.log
+32 survivors from out55.survivors.txt30 survivors from out55.survivors.txt; 2185649 line(s) outside --range; 2185651 line(s) outside --range
+GPU squaring kernel: k2 0.262 ms (fused 0.418, k4 0.266, k8 0.360; --sq-kernel to choose)
+GPU squaring kernel: k2 0.272 ms (fused 0.572, k4 0.276, k8 0.359; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+tuning: FFT fused tlv=3 blv=2 maxch=0, m=64 (t_sq 0.125 ms, t_mul 550.9 ms) (22.8 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 2079 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 1040 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=64 gcd-mt=4
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=40 (t_sq 0.319 ms, t_mul 536.9 ms) (22.9 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 650 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=40 gcd-mt=4
+
+...
+
+1773 93 p3e9...
+843 7139 pbd09....
+
+# Both processes stopped writing new output at this point, although they continued to use CPU and GPU
+# The run was therefore manually terminated without completing.
+
+
+#----------------
+# pair, with new ranges 0-3000 + 3000-6000, with default ( --gpu-gcd )
+#----------------
+
+$ date; time (./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-3000 --out two_a & ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 3000-6000 --out two_b; wait); date
+Tue Dec  1 18:19:03 EST 2026
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to two_a.ec.log
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to two_b.ec.log
+93 survivors from out55.survivors.txt; 2185588 line(s) outside --range
+118 survivors from out55.survivors.txt; 2185563 line(s) outside --range
+GPU squaring kernel: k2 0.264 ms (fused 0.538, k4 0.264, k8 0.347; --sq-kernel to choose)
+GPU squaring kernel: k2 0.259 ms (fused 0.497, k4 0.268, k8 0.339; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=40 (t_sq 0.321 ms, t_mul 534.9 ms) (22.7 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 650 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=40 gcd-mt=4
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=40 (t_sq 0.319 ms, t_mul 515.8 ms) (22.9 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 650 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+
+...
+
+5556 198 p76eb...
+2963 176 p1c3e...
+error checking: 2037 blocks and 428 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 119 gcd(s) certified, 0 not certified
+done: 93 found, 0 u
+5598 325 p2a5...
+
+...
+
+5964 74 p446f...
+error checking: 1669 blocks and 415 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 139 gcd(s) certified, 0 not certified
+done: 118 found, 0 u
+
+real    73m42.676s
+user    119m23.470s
+sys     37m14.387s
+Tue Dec  1 19:32:46 EST 2026
+
+nvidia-smi generally showed about 6450 MiB total usage out of 8192 MiB video memory, with only N/A shown for any individual process
+
+$ python
+>>> import datetime as dt
+>>> dt.datetime.fromisoformat("2026-12-01T19:32:46") - dt.datetime.fromisoformat("2026-12-01T18:19:03")
+datetime.timedelta(seconds=4423)
+# 1 hour 13 minutes 43 seconds, matching the "real" time above
+
+
+#----------------
+# pair, with new ranges 0-3000 + 3000-6000, with --no-gpu-gcd
+# (note: for some reason, tuning selected the k8 kernel for the second element here)
+#----------------
+
+$ date; time (./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-3000 --out two_a_no-gpu-gcd --no-gpu-gcd & ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 3000-6000 --out two_b_no-gpu-gcd --no-gpu-gcd; wait); date
+Tue Dec  1 19:46:29 EST 2026
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to two_a_no-gpu-gcd.ec.log
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to two_b_no-gpu-gcd.ec.log
+93 survivors from out55.survivors.txt; 2185588 line(s) outside --range
+118 survivors from out55.survivors.txt; 2185563 line(s) outside --range
+GPU squaring kernel: k2 0.174 ms (fused 0.253, k4 0.263, k8 0.380; --sq-kernel to choose)
+GPU squaring kernel: k8 0.136 ms (fused 0.509, k2 0.247, k4 0.197; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=40 (t_sq 0.322 ms, t_mul 535.1 ms) (22.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 650 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=40 gcd-mt=4
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=38 (t_sq 0.338 ms, t_mul 514.9 ms) (22.7 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1235 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 617 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=38 gcd-mt=4
+
+...
+
+5556 198 p76eb...
+2963 176 p1c3e...
+error checking: 1946 blocks and 419 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 118 gcd(s) certified, 0 not certified
+done: 93 found, 0 u
+5598 325 p2a5b...
+
+...
+
+error checking: 1640 blocks and 394 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 140 gcd(s) certified, 0 not certified
+done: 118 found, 0 u
+
+real    69m39.017s
+user    185m51.798s
+sys     32m6.227s
+Tue Dec  1 20:56:08 EST 2026
+
+nvidia-smi generally showed about 5320 MiB total usage out of 8192 MiB video memory, with only N/A shown for any individual process
+
+
+#----------------
+# singleton, with new range 0-6000, with --no-gpu-gcd
+#----------------
+
+$ date; time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out one_a_no-gpu-gcd --no-gpu-gcd; date
+Tue Dec  1 21:00:04 EST 2026
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to one_a_no-gpu-gcd.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.126 ms (fused 0.228, k4 0.128, k8 0.143; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 227.9 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+
+...
+
+error checking: 3628 blocks and 873 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 247 gcd(s) certified, 0 not certified
+done: 211 found, 0 u
+
+real    102m1.118s
+user    144m54.622s
+sys     24m0.537s
+Tue Dec  1 22:42:05 EST 2026
+
+nvidia-smi generally showed about 3600 MiB total usage out of 8192 MiB video memory, with only N/A shown for any individual process
+
+
+#----------------
+# singleton, with new range 0-6000, with default ( --gpu-gcd )
+#----------------
+
+$ date; time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out one_a; date
+Tue Dec  1 22:47:30 EST 2026
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to one_a.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.123 ms (fused 0.227, k4 0.126, k8 0.142; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 229.8 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+
+...
+
+error checking: 3635 blocks and 878 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 248 gcd(s) certified, 0 not certified
+done: 211 found, 0 u
+
+real    101m36.242s
+user    88m15.226s
+sys     25m45.583s
+Wed Dec  2 00:29:06 EST 2026
+
+nvidia-smi generally showed about 4300 MiB total usage out of 8192 MiB video memory, with only N/A shown for any individual process
+
+#----------------
+# Investigating the k2 + k8 anomaly earlier...
+
+# Fix the kernel of the first element of the pair to k2, stagger the start of the second by 3 seconds,
+# and see what tuning chooses for the second kernel.
+
+# It chooses k2 rather than k8
+#----------------
+
+$ rm -f junk_a_k2 junk_b_first_was_k2
+$ ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-3000 --out junk_a_k2 --no-gpu-gcd --sq-kernel k2 & sleep 3; ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 3000-6000 --out junk_b_first_was_k2 --no-gpu-gcd
+
+GPU squaring kernel: k2 (--sq-kernel)
+GPU squaring kernel: k2 0.326 ms (fused 0.589, k4 0.354, k8 0.341; --sq-kernel to choose)
+tuning: FFT fused tlv=2 blv=2 maxch=0, m=46 (t_sq 0.325 ms, t_mul 675.8 ms) (19.4 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1495 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+tuning: FFT fused tlv=3 blv=2 maxch=0, m=40 (t_sq 0.317 ms, t_mul 539.2 ms) (21.8 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+    [terminated]
+
+GPU squaring kernel: k2 (--sq-kernel)
+GPU squaring kernel: k2 0.326 ms (fused 0.589, k4 0.330, k8 0.339; --sq-kernel to choose)
+tuning: from the checkpoint of s=3068 (made by this binary on this device): FFT fused tlv=3 blv=2 maxch=0, m=40 (t_sq 0.317 ms, t_mul 539.2 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.123 ms, t_mul 228.9 ms) (11.6 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+    [terminated]
+
+#----------------
+# pair, with new ranges 0-3000 + 3000-6000, with --no-gpu-gcd
+# with both kernels fixed as k2
+# and both FFTs fixed as TLV,BLV,MAXCH = 3,3,0
+# staggered start: 3 seconds
+#----------------
+
+$ date; time (./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-3000 --out k2_fft330_a_no-gpu-gcd --no-gpu-gcd --sq-kernel k2 --fft 3,3,0 & sleep 3; ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 3000-6000 --out k2_fft330_b_no-gpu-gcd --no-gpu-gcd --sq-kernel k2 --fft 3,3,0; wait); date
+
+Wed Dec  2 00:54:32 EST 2026
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to k2_fft330_a_no-gpu-gcd.ec.log
+93 survivors from out55.survivors.txt; 2185588 line(s) outside --range
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=44 (t_sq 0.119 ms, t_mul 228.4 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1430 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 715 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=44 gcd-mt=4
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to k2_fft330_b_no-gpu-gcd.ec.log
+118 survivors from out55.survivors.txt; 2185563 line(s) outside --range
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=40 (t_sq 0.319 ms, t_mul 533.7 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1300 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 650 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=40 gcd-mt=4
+
+...
+
+5598 325 p2a5b...
+2963 176 p1c3e...
+error checking: 1878 blocks and 403 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 117 gcd(s) certified, 0 not certified
+done: 93 found, 0 u
+5703 955 pb263...
+
+...
+
+5964 74 p446f...
+error checking: 1754 blocks and 435 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 138 gcd(s) certified, 0 not certified
+done: 118 found, 0 u
+
+real    66m32.887s
+user    180m22.613s
+sys     30m11.308s
+Wed Dec  2 02:01:04 EST 2026
+
+nvidia-smi generally showed about 5660 MiB total usage out of 8192 MiB video memory, with only N/A shown for any individual process
+
+
+#----------------
+# pair, with new ranges 0-3000 + 3000-6000, with --no-gpu-gcd
+# with kernels fixed as k2 and k8, respectively
+# and both FFTs fixed as TLV,BLV,MAXCH = 3,3,0
+# staggered start: 3 seconds
+#----------------
+
+$ date; time (./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-3000 --out k2k8_fft330_k2_no-gpu-gcd --no-gpu-gcd --sq-kernel k2 --fft 3,3,0 & sleep 3; ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 3000-6000 --out k2k8_fft330_k8_no-gpu-gcd --no-gpu-gcd --sq-kernel k8 --fft 3,3,0; wait); date
+Wed Dec  2 16:04:44 EST 2026
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to k2k8_fft330_k2_no-gpu-gcd.ec.log
+93 survivors from out55.survivors.txt; 2185588 line(s) outside --range
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=44 (t_sq 0.119 ms, t_mul 229.1 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1430 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 715 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=44 gcd-mt=4
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to k2k8_fft330_k8_no-gpu-gcd.ec.log
+118 survivors from out55.survivors.txt; 2185563 line(s) outside --range
+GPU squaring kernel: k8 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=26 (t_sq 0.793 ms, t_mul 534.4 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 845 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+host memory: h-table copies 422 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=26 gcd-mt=4
+
+...
+
+5460 67 pfbcb...
+2963 176 p1c3e...
+error checking: 1780 blocks and 380 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 116 gcd(s) certified, 0 not certified
+done: 93 found, 0 u
+5486 62 p7a53...
+
+...
+
+5964 74 p446f...
+error checking: 2532 blocks and 513 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 140 gcd(s) certified, 0 not certified
+done: 118 found, 0 u
+
+real    67m16.460s
+user    186m34.774s
+sys     21m10.766s
+Wed Dec  2 17:12:00 EST 2026

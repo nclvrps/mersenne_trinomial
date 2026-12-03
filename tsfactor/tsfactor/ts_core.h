@@ -15,22 +15,22 @@ Some code may have been inspired by:
 
 // ts_core.h
 // The part of tsfactor that does not care where the arithmetic runs:
-// the scan driver (intervals, speculation, verdicts, fine DDF), the gcd
-// pool, error-checking bookkeeping and recovery, checkpoints, the interval
-// schedule, the selftest suites that drive whole scans, and the command
-// line.  It talks to the arithmetic through one interface, TsDev:
+// the scan driver (intervals, verdicts, fine DDF, the table rebuilt from
+// x^(2^k)), the gcd pool, error-checking bookkeeping and recovery,
+// checkpoints (big and small), the interval schedule, the selftest suites
+// that drive whole scans, and the command line.  It talks to the
+// arithmetic through one interface, TsDev:
 //
-//     TsGPU (tsfactor.cu)  CUDA kernels; the production GPU program
-//     TsCPU (ts_cpu.h)     the same operations on the CPU: BLZ squaring for
-//                          both parities of s, gf2x products, word folds
+//     TsGPU (tsfactor_gpu.cu)  CUDA kernels; the production GPU program
+//     TsCPU (ts_cpu.h)         the same operations on the CPU: BLZ squaring
+//                              for both parities of s, gf2x products, word
+//                              folds
 //
 // Both programs are built from this header:
-//     tsfactor       nvcc tsfactor.cu       (GPU; also contains TsCPU, which
+//     tsfactor_gpu   nvcc tsfactor_gpu.cu   (GPU; also contains TsCPU, which
 //                                            its selftest checks against TsGPU)
 //     tsfactor_cpu   g++ tsfactor_cpu.cpp   (no CUDA anywhere)
-// and a future GPU irred can reuse TsDev's squaring and the checkpoint and
-// error-checking machinery here.  Round 10 split this out of tsfactor.cu;
-// see tsfactor_handoff.md.
+// Round 10 split this out of tsfactor.cu; see tsfactor_handoff.md.
 //
 // Include order: the GPU build includes gf2_trinomial_cuda.h and gf2_ec.h
 // (with its kernels) first; the CPU build defines GF2_EC_HOST_ONLY.
@@ -52,6 +52,7 @@ Some code may have been inspired by:
 #include <memory>
 #include <mutex>
 #include <condition_variable>
+#include <chrono>
 #include <set>
 #include <string>
 #include <thread>
@@ -75,8 +76,8 @@ Some code may have been inspired by:
 
 // Version.  The fingerprint of a tuning record starts with this, so a
 // checkpoint tuned by another round is re-tuned when resumed.
-#define TS_ROUND 13
-#define TS_ROUND_STR "round 13"
+#define TS_ROUND 14
+#define TS_ROUND_STR "round 14"
 
 // ---------------------------------------------------------------------------
 // error checking: configuration, event log, statistics, fault injection
@@ -163,10 +164,10 @@ static void ec_event(int cat, const char *fmt, ...) {
 // models a persistent hardware fault.
 enum { ECI_NONE = 0, ECI_H, ECI_HMID, ECI_A, ECI_C, ECI_T, ECI_RED, ECI_IDLE,
        ECI_INIT, ECI_XFER_H, ECI_XFER_A, ECI_SNAP, ECI_HOLD, ECI_JOB,
-       ECI_GCD, ECI_N };
+       ECI_GCD, ECI_RBY, ECI_RBT, ECI_N };
 static const char *eci_name[ECI_N] = {
     "none", "h", "hmid", "a", "c", "t", "red", "idle", "init", "xferh",
-    "xfera", "snap", "hold", "job", "gcd" };
+    "xfera", "snap", "hold", "job", "gcd", "rby", "rbt" };
 static const char *eci_desc[ECI_N] = {
     "", "h-table entry after a block's squarings",
     "h-table entry between two squaring steps",
@@ -177,7 +178,8 @@ static const char *eci_desc[ECI_N] = {
     "h-table during initialisation", "h-table snapshot in transfer",
     "accumulator in transfer", "h-table snapshot in host RAM",
     "bisection hold table in VRAM", "accumulator queued for the gcd",
-    "gcd result" };
+    "gcd result", "x^(2^k) while the table is rebuilt from it",
+    "h-table rebuilt from x^(2^k)" };
 struct EcInject {
     int site = ECI_NONE;
     long at = 0;                         // N; -1 = every opportunity
@@ -287,6 +289,34 @@ struct TsDev {
     virtual bool ec_verify_table_at(u64 k) = 0;
     virtual void table_fold(EcFold &f) = 0;    // current table, folded in place
     virtual void hold_fold(EcFold &f) = 0;     // the hold table
+
+    // ---- round 14: the table rebuilt from y = x^(2^k) ----
+    // A table at degree k used to cost m*k squarings (init_h_at: the table
+    // at degree 0, then k Frobenius steps of all m slots).  From y it costs
+    // the k squarings of y alone, plus m(m-1)/2 products by y: minutes
+    // instead of hours deep in a scan, and what makes the small checkpoint
+    // (.ckps, no table in it) worth having.  The driver computes y in a few
+    // scratch residues, the registers RB_* (allocated on first use), under
+    // a Gerbicz chain of its own (rebuild_h_checked), then has the table
+    // built from it and checks the result by mechanism 2.
+    enum { RB_Y = 0, RB_V, RB_V2, RB_D, RB_W, RB_NREG };
+    virtual void rb_set_x(int i) = 0;                    // R[i] <- x
+    virtual void rb_copy(int dst, int src) = 0;          // R[dst] <- R[src]
+    virtual void rb_xor(int dst, int src) = 0;           // R[dst] ^= R[src]
+    virtual void rb_square(int i, u64 n) = 0;            // R[i] <- R[i]^(2^n)
+    virtual bool rb_zero4(int a, int b, int c, int d) = 0;   // a+b+c+d == 0
+    virtual void rb_to_host(int i, std::vector<u64> &out) = 0;
+    virtual void rb_flip(int i, u64 bit) = 0;            // fault injection
+    virtual void rb_release() = 0;                       // free the registers
+    // h[j] <- e_(j+1)(y, y^2, y^4, ..., y^(2^(m-1))) for y = R[i], by
+    //     E_t(z) = (z + y) * E_(t-1)(z)^(2),   E_1(z) = z + y,
+    // E^(2) being E with every coefficient squared: step t squares the
+    // t-1 coefficients so far, then e_j += y * e_(j-1) from the top down --
+    // m(m-1)/2 squarings and m(m-1)/2 products by the fixed y in all.
+    virtual void table_from_reg(int i) = 0;
+    // mechanism 2 with y given: (1 + y)(1 + S) == (1 + y)^(2^m), S the
+    // table's digest, y = R[i].  Leaves the chain reset at the table.
+    virtual bool ec_verify_table_reg(int i) = 0;
 
     // ---- copies ----
     virtual void h_to_host(std::vector<u64> &out) = 0;
@@ -719,6 +749,16 @@ public:
         results.erase(id);
         return rres;
     }
+    // the same, giving up after `ms` milliseconds (false: not there yet)
+    bool wait_get_for(u64 id, GcdRes &out, long ms) {
+        std::unique_lock<std::mutex> lk(mu);
+        if (!cv_res.wait_for(lk, std::chrono::milliseconds(ms),
+                             [&] { return results.count(id) > 0; }))
+            return false;
+        out = std::move(results[id]);
+        results.erase(id);
+        return true;
+    }
     void forget_all_pending() {
         std::lock_guard<std::mutex> lk(mu);
         for (auto &kv : live) discard.insert(kv.first);
@@ -825,6 +865,7 @@ struct CkptHdr {
 static_assert(sizeof(TsTune) == 232, "TsTune layout");
 static_assert(sizeof(CkptHdr) == 408, "CkptHdr layout");
 
+// false on failure, with errno set (round 14: the callers report it)
 static bool write_file_atomic(const std::string &path, const void *hdr,
                               size_t hdrsz, const std::vector<u64> &h,
                               const std::vector<u64> &a) {
@@ -835,9 +876,17 @@ static bool write_file_atomic(const std::string &path, const void *hdr,
     if (ok && !h.empty()) ok = fwrite(h.data(), 8, h.size(), f) == h.size();
     if (ok && !a.empty()) ok = fwrite(a.data(), 8, a.size(), f) == a.size();
     if (ok) ok = fflush(f) == 0 && fsync(fileno(f)) == 0;
-    fclose(f);
-    if (!ok) { remove(tmp.c_str()); return false; }
+    int e = ok ? 0 : errno;
+    if (fclose(f) != 0 && ok) { ok = false; e = errno; }
+    if (!ok) { remove(tmp.c_str()); errno = e ? e : EIO; return false; }
     return rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+// "written", or "FAILED (reason)": a failed write is reported even without
+// -v (a full disk would otherwise stop the checkpoints silently)
+static std::string ckpt_status(bool ok, int err) {
+    if (ok) return "written";
+    return std::string("FAILED (") + strerror(err ? err : EIO) + ")";
 }
 
 // Checkpoint names (round 10): one set of files per (r, s),
@@ -884,28 +933,33 @@ static bool save_ckpt(const std::string &base, const CkptHdr &H,
     W.crc_hdr = ckpt_hdr_crc(W);
     rotate_ckpts(base);
     bool ok = write_file_atomic(base, &W, sizeof(W), h, a);
-    if (verbose)
+    int e = ok ? 0 : errno;
+    if (verbose || !ok)
         fprintf(stderr, "  [checkpoint %s: s=%" PRIu64 " k_iv=%" PRIu64
                 " blk=%" PRIu64 "/%" PRIu64 " %s]\n",
-                ok ? "written" : "FAILED", H.s, H.k_iv, H.blk, H.q,
+                ckpt_status(ok, e).c_str(), H.s, H.k_iv, H.blk, H.q,
                 base.c_str());
     return ok;
 }
 
 // header only (cheap; used to decide about tuning before anything runs).
-// 1 = a valid version-2 header; 0 = no such file; -1 = unreadable, or an
-// older format.
-static int read_ckpt_hdr(const std::string &path, CkptHdr &H) {
+// 1 = a valid header of that kind; 0 = no such file; -1 = unreadable, or
+// another format.
+static int read_hdr_as(const std::string &path, CkptHdr &H, u64 magic,
+                       u64 version) {
     FILE *f = fopen(path.c_str(), "rb");
     if (!f) return 0;
     bool ok = fread(&H, 1, sizeof(H), f) == sizeof(H);
     fclose(f);
     if (!ok) return -1;
-    if (H.magic != TS_CKPT_MAGIC || H.version != 2 ||
+    if (H.magic != magic || H.version != version ||
         ckpt_hdr_crc(H) != H.crc_hdr)
         return -1;
     H.tune.fp[sizeof H.tune.fp - 1] = '\0';
     return 1;
+}
+static int read_ckpt_hdr(const std::string &path, CkptHdr &H) {
+    return read_hdr_as(path, H, TS_CKPT_MAGIC, 2);
 }
 
 static bool load_ckpt_one(const std::string &path, CkptHdr &H,
@@ -938,6 +992,76 @@ static bool load_ckpt(const std::string &base, CkptHdr &H,
         std::string p = base + sfx[i];
         if (load_ckpt_one(p, H, h, a)) {
             if (i) fprintf(stderr, "note: fell back to checkpoint %s\n",
+                           p.c_str());
+            return true;
+        }
+    }
+    return false;
+}
+
+// Round 14: the small checkpoint, PREFIX_r<r>_s<s>.ckps (+ .1, .2).  The
+// header of a .ckpt and the accumulator A, but no h-table: 17 MB at
+// r = 136279841 instead of ~750 MB.  Written next to every .ckpt once the
+// scan is at --ckps-threshold degrees (default 100000), rotated and deleted
+// with it.  A resume from it rebuilds the table at the degree reached
+// (rebuild_h_checked) with the resuming run's own m, so it can move
+// between machines, builds and tunings -- small, and slow to resume (the
+// rebuild).  A run resumes from the .ckpt if it can, else from the .ckps,
+// else from the degree its lists give.
+#define TS_CKPS_MAGIC 0x31534653544ULL   // "TSFS1"-ish
+static std::string ckps_base_for(const std::string &prefix, u64 r, u64 s) {
+    char b[64];
+    snprintf(b, sizeof b, "_r%" PRIu64 "_s%" PRIu64 ".ckps", r, s);
+    return prefix + b;
+}
+static bool save_ckps(const std::string &base, const CkptHdr &H,
+                      const std::vector<u64> &a, int verbose) {
+    CkptHdr W = H;
+    W.magic = TS_CKPS_MAGIC;
+    W.version = 1;
+    W.has_A = a.empty() ? 0 : 1;
+    W.crc_h = 0;
+    W.crc_a = a.empty() ? 0 : crc32_of(a.data(), a.size() * 8);
+    W.pad = 0;
+    W.crc_hdr = ckpt_hdr_crc(W);
+    rotate_ckpts(base);
+    std::vector<u64> none;
+    bool ok = write_file_atomic(base, &W, sizeof(W), none, a);
+    int e = ok ? 0 : errno;
+    if (verbose || !ok)
+        fprintf(stderr, "  [small checkpoint %s: s=%" PRIu64 " at degree %"
+                PRIu64 " %s]\n", ckpt_status(ok, e).c_str(), H.s,
+                H.k_iv + H.blk * H.m, base.c_str());
+    return ok;
+}
+static int read_ckps_hdr(const std::string &path, CkptHdr &H) {
+    return read_hdr_as(path, H, TS_CKPS_MAGIC, 1);
+}
+static bool load_ckps_one(const std::string &path, CkptHdr &H,
+                          std::vector<u64> &a) {
+    if (read_ckps_hdr(path, H) != 1) return false;
+    a.clear();
+    if (!H.has_A) return H.blk == 0;
+    if (!H.nw || !H.blk) return false;
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f) return false;
+    bool ok = fseek(f, (long)sizeof(H), SEEK_SET) == 0;
+    if (ok) {
+        a.resize((size_t)H.nw);
+        ok = fread(a.data(), 8, a.size(), f) == a.size() &&
+             crc32_of(a.data(), a.size() * 8) == H.crc_a;
+    }
+    fclose(f);
+    if (!ok) a.clear();
+    return ok;
+}
+static bool load_ckps(const std::string &base, CkptHdr &H,
+                      std::vector<u64> &a) {
+    const char *sfx[3] = {"", ".1", ".2"};
+    for (int i = 0; i < 3; i++) {
+        std::string p = base + sfx[i];
+        if (load_ckps_one(p, H, a)) {
+            if (i) fprintf(stderr, "note: fell back to small checkpoint %s\n",
                            p.c_str());
             return true;
         }
@@ -1042,9 +1166,10 @@ static bool save_fine(const std::string &base, FineHdr H,
     H.crc_hdr = crc32_of(&H, sizeof(H) - sizeof(u32));
     std::vector<u64> none;
     bool ok = write_file_atomic(fine_path(base), &H, sizeof(H), h, none);
-    if (verbose)
+    int e = ok ? 0 : errno;
+    if (verbose || !ok)
         fprintf(stderr, "  [fine checkpoint %s: s=%" PRIu64 " window %"
-                PRIu64 "..%" PRIu64 "]\n", ok ? "written" : "FAILED", H.s,
+                PRIu64 "..%" PRIu64 "]\n", ckpt_status(ok, e).c_str(), H.s,
                 H.kcur, H.kcur + H.qcur * H.m - 1);
     return ok;
 }
@@ -1187,8 +1312,40 @@ struct QSched {
     }
 };
 
-static volatile sig_atomic_t g_stop = 0;
-static void on_signal(int) { g_stop = 1; }
+// SIGINT/SIGTERM: finish the block (or the gcd) in progress, checkpoint,
+// exit.  Round 14: a second SIGINT (Ctrl-C again) exits at once; the last
+// checkpoint written stands.  Only SIGINT counts twice, so the SIGTERM a
+// --workers parent sends its workers after a Ctrl-C does not cut them short.
+static volatile sig_atomic_t g_stop = 0, g_sigint = 0;
+static void on_signal(int sig) {
+    if (sig == SIGINT) {
+        if (g_sigint) {
+            static const char m[] = "\nsecond interrupt: exiting now (the "
+                                    "last checkpoint written stands)\n";
+            ssize_t w = write(2, m, sizeof m - 1);
+            (void)w;
+            _exit(130);
+        }
+        g_sigint = 1;
+    }
+    g_stop = 1;
+}
+
+// Wait for a gcd's verdict.  It can take a minute, so an interrupt that
+// arrives meanwhile is acknowledged (the checkpoint follows the verdict).
+static GcdRes wait_gcd(GcdPool &pool, u64 id) {
+    GcdRes R;
+    bool said = false;
+    while (!pool.wait_get_for(id, R, 250)) {
+        if (g_stop && !said && !g_ec_quiet) {
+            fprintf(stderr, "  [interrupt: the gcd in progress finishes "
+                    "first, then the checkpoint is written (Ctrl-C again "
+                    "exits at once)]\n");
+            said = true;
+        }
+    }
+    return R;
+}
 
 // ---------------------------------------------------------------------------
 // The schedule needs G = (cost of one gcd) / (cost of scanning one degree).
@@ -1221,16 +1378,19 @@ struct SParams {
                                // time (sched_G0 until the first gcd)
     u64 sched_G0 = 1500;       // the initial guess for that (per platform)
     int verbose = 0;
-    int pend_max = 4;
     long hsnap_mb = 2048;      // RAM budget for fine-DDF h-table snapshots
     std::string ckpt_base;     // this s's checkpoint path; empty = none
+    std::string ckps_base;     // ... and its small checkpoint (round 14)
+    u64 ckps_from = 100000;    // write .ckps from this degree on
+    u64 rebuild_from = 0;      // build tables at degree >= this from
+                               // x^(2^k); 0 = when the timings say so
     double ckpt_secs = 15 * 60.0;
     long die_after_blocks = -1;   // test hook: simulate SIGTERM
     long die_in_fine = -1;        // test hook: SIGTERM inside localize
     // error checking: after an interval at least this long, download the
     // next interval's start table BEFORE waiting on the gcd (see scan)
     double ec_presnap_secs = 2.0;
-    TsTune tune;               // stamped into every checkpoint written
+    TsTune tune{};             // stamped into every checkpoint written
 };
 
 // G for the next interval: fixed by --sched-G, else measured
@@ -1269,13 +1429,32 @@ static u64 sched_G_now(const SParams &P) {
     return (u64)Gd;
 }
 
-// Round 11.  When the whole scan of a survivor, skip+1 .. --maxd, is a
-// single interval (the CPU stage: 56..279), whole blocks of the tuned m
-// would end it up to m-1 degrees past maxd (m = 17: at 293).  A slightly
-// smaller block size often ends it exactly.  Returns the m' in [3m/4, m]
-// with the least modelled cost: the start, m'(k0 + m'/2) squarings, then
-// ceil(L/m') blocks of m'^2 squarings and one product (timings from the
-// tuning record).  Never larger than m, so memory never grows.
+// Round 14.  Which way to build the table at block start k: init_h_at
+// costs m*k squarings (and its check k more and one product); the rebuild
+// k squarings (its chain ~1% more) and m(m-1)/2 products by y, plus as
+// many squarings.  Priced with the tuning record's timings, the rebuild
+// wins from k ~ (m-1) t_mul / (2 t_sq): ~40000 degrees on a GPU, ~2500 on
+// a CPU.  --rebuild-from D decides instead (from degree D on).
+static bool use_rebuild(const SParams &P, int m, u64 k) {
+    if (P.rebuild_from) return k >= P.rebuild_from;
+    const double ts = P.tune.t_sq, tm = P.tune.t_mul;
+    if (!(ts > 0) || !(tm > 0) || m < 2) return false;
+    const double frob = (double)m * (double)k * ts;
+    const double reb = 0.02 * (double)k * ts +
+                       0.5 * m * (m - 1) * (tm + ts) + m * ts;
+    return reb < frob;
+}
+// Round 11.  Whole blocks of the tuned m end the scan of a survivor,
+// skip+1 .. --maxd, up to m-1 degrees past maxd (the CPU stage 56..279 at
+// m = 17: at 293).  A slightly smaller block size often ends it exactly.
+// Returns the m' in [3m/4, m] with the least modelled cost: the start,
+// m'(k0 + m'/2) squarings, then ceil(L/m') blocks of m'^2 squarings and one
+// product (timings from the tuning record).  Never larger than m, so memory
+// never grows.  Round 14: also when the schedule splits the scan into
+// several intervals (every interval starts on the m' grid from k0, so the
+// last one still ends at maxd) -- before, the block size depended on the
+// measured G, and the "s uD" lines of two runs could differ (Gord's R9
+// step 4: "266 u279" in one run, "266 u293" in another).
 static int maxd_block_size(const SParams &P, u64 r, u64 s, int m) {
     if (!P.maxd || P.Zq || !(P.tune.t_sq > 0) || !(P.tune.t_mul > 0))
         return m;
@@ -1286,18 +1465,13 @@ static int maxd_block_size(const SParams &P, u64 r, u64 s, int m) {
     if (rhigh < k0) return m;
     const u64 L = rhigh - k0 + 1;
     if (L % (u64)m == 0) return m;
-    QSched Q;                              // as scan_one_s_once will plan it
-    Q.opt = P.sched_opt;
-    Q.q0 = P.q0 > 0 ? P.q0 : (long)((600 + m - 1) / m);
-    Q.K = rhigh;
-    Q.m = m;
-    Q.G = (double)sched_G_now(P);
-    Q.plan(k0);
-    if ((u64)Q.q * (u64)m < L) return m;   // more than one interval
     const double ts = P.tune.t_sq, tm = P.tune.t_mul;
     auto cost = [&](int mm) {
         double nb = (double)((L + (u64)mm - 1) / (u64)mm);
-        return ts * mm * ((double)k0 + mm / 2.0) + nb * (ts * mm * mm + tm);
+        double init = use_rebuild(P, mm, k0)     // the table at k0 (round 14)
+            ? 1.02 * ts * (double)k0 + 0.5 * mm * (mm - 1) * (tm + ts)
+            : ts * mm * ((double)k0 + mm / 2.0);
+        return init + nb * (ts * mm * mm + tm);
     };
     int best = m;
     double cb = cost(m);
@@ -1398,11 +1572,37 @@ struct HSnap {
 
 struct ResumeState {
     bool valid = false;
+    bool small = false;        // from a .ckps: no h (round 14)
     CkptHdr H;
     std::vector<u64> h, a;
     EcFold fh;                 // fold of h, when it came from RAM (EC restart)
     bool has_fh = false;
 };
+
+// The newest usable checkpoint of s on disk: the .ckpt if one is valid for
+// this run (with m == m_req when m_req is given: an error-check restart
+// keeps the device's m), else the .ckps (round 14).
+static bool load_resume(ResumeState &RS, const SParams &P, u64 r, u64 s,
+                        size_t nw, int m_req) {
+    RS.valid = RS.small = RS.has_fh = false;
+    if (!P.ckpt_base.empty() &&
+        load_ckpt(P.ckpt_base, RS.H, RS.h, RS.a) && RS.H.r == r &&
+        RS.H.s == s && RS.H.skip <= P.skip && RS.H.nw == (u64)nw &&
+        RS.H.m >= 2 && RS.H.m <= 64 && (!m_req || RS.H.m == (u64)m_req)) {
+        RS.valid = true;
+        return true;
+    }
+    if (!P.ckps_base.empty() && load_ckps(P.ckps_base, RS.H, RS.a) &&
+        RS.H.r == r && RS.H.s == s && RS.H.skip <= P.skip &&
+        RS.H.nw == (u64)nw && RS.H.m >= 2 && RS.H.m <= 64) {
+        RS.h.clear();
+        RS.valid = RS.small = true;
+        return true;
+    }
+    RS.h.clear();
+    RS.a.clear();
+    return false;
+}
 
 // Put a host h-table on the device.  With error checking the host copy is
 // compared with the fold recorded at capture (if any), the upload is
@@ -1446,6 +1646,122 @@ static bool init_h_checked(TsDev &G, u64 k) {
                  tr < g_ec.max_retry ? " -- rebuilding" : "");
         if (tr >= g_ec.max_retry) return false;
     }
+}
+
+// Round 14.  y = x^(2^k) in register RB_Y (and RB_V), by k squarings of
+// one residue verified with a Gerbicz chain -- irred's check, gf2_ec.h's
+// mechanism 1 for a single residue.  Blocks of L squarings; after each
+// block but the last of a window the residue is XORed into D (D starts as
+// the window's start u0 = V); at the end of a window of n blocks
+//     F^L(D) == D + V + Y,
+// F the squaring (additive in characteristic 2), Y the residue reached.  A
+// single fault anywhere in the window (in a squaring, or damage to Y, D or
+// V while they wait) makes the two sides differ, deterministically.  A
+// failed window is redone from V, which is kept twice (V, V2): if the two
+// copies disagree, the chain starts again from x.  False when the same
+// point keeps failing (a persistent fault).  Without checking: k plain
+// squarings.
+static bool rb_compute_y(TsDev &G, u64 k) {
+    G.rb_set_x(TsDev::RB_Y);
+    if (!G.ec_on) {
+        G.rb_square(TsDev::RB_Y, k);
+        G.rb_copy(TsDev::RB_V, TsDev::RB_Y);
+        return true;
+    }
+    u64 Lb = 16;                               // ~sqrt(k)/4, 16..512
+    while (Lb < 512 && 16 * Lb * Lb < k) Lb *= 2;
+    const u64 N = Lb;                          // blocks per window
+    G.rb_set_x(TsDev::RB_V);
+    G.rb_set_x(TsDev::RB_V2);
+    u64 kv = 0;                                // V = x^(2^kv), verified
+    int fails = 0;
+    while (kv < k) {
+        const u64 rem = k - kv;
+        u64 L = Lb, n;
+        if (rem < L) { L = rem; n = 1; }
+        else n = rem / L < N ? rem / L : N;
+        G.rb_copy(TsDev::RB_D, TsDev::RB_V);
+        for (u64 b = 0; b < n; b++) {
+            G.rb_square(TsDev::RB_Y, L);
+            if (ec_inject_now(ECI_RBY)) {
+                u64 bit = ec_inject_rnd(G.r);
+                G.rb_flip(TsDev::RB_Y, bit);
+                ec_inject_note(ECI_RBY, bit);
+            }
+            if (b + 1 < n) G.rb_xor(TsDev::RB_D, TsDev::RB_Y);
+        }
+        G.rb_copy(TsDev::RB_W, TsDev::RB_D);
+        G.rb_square(TsDev::RB_W, L);           // F^L(D)
+        if (G.rb_zero4(TsDev::RB_W, TsDev::RB_D, TsDev::RB_V, TsDev::RB_Y)) {
+            G.rb_copy(TsDev::RB_V, TsDev::RB_Y);
+            G.rb_copy(TsDev::RB_V2, TsDev::RB_Y);
+            kv += n * L;
+            fails = 0;
+            continue;
+        }
+        const bool v_ok = G.rb_zero4(TsDev::RB_V, TsDev::RB_V2, TsDev::RB_W,
+                                     TsDev::RB_W);
+        ec_event(ECC_INIT, "s=%" PRIu64 ": Gerbicz check of x^(2^k) failed "
+                 "for k in %" PRIu64 "..%" PRIu64 " (table rebuild)%s", G.s,
+                 kv + 1, kv + n * L, fails < g_ec.max_retry
+                 ? (v_ok ? " -- redoing that window" : " -- starting again")
+                 : "");
+        if (++fails > g_ec.max_retry) return false;
+        if (v_ok) {
+            G.rb_copy(TsDev::RB_Y, TsDev::RB_V);
+        } else {                               // V itself damaged: from x
+            G.rb_set_x(TsDev::RB_Y);
+            G.rb_set_x(TsDev::RB_V);
+            G.rb_set_x(TsDev::RB_V2);
+            kv = 0;
+        }
+    }
+    return true;
+}
+
+// Round 14.  The h-table at block start k rebuilt from y = x^(2^k)
+// (TsDev::table_from_reg), checked by mechanism 2 against the VERIFIED y
+// (RB_V, a buffer the build does not read): a table built from a damaged
+// y, or damaged while it was built, fails (1 + y)(1 + S) = (1 + y)^(2^m).
+// A failure starts over from x.  False if it keeps failing.
+// *ylow: the low 64 bits of y, the number irred prints as its residue
+// after k squarings (a cross-check with irred's --progress lines).
+static bool rebuild_h_checked(TsDev &G, u64 k, u64 *ylow = nullptr) {
+    bool ok = false;
+    for (int tr = 0;; tr++) {
+        if (!rb_compute_y(G, k)) break;
+        if (ylow) {
+            std::vector<u64> yh;
+            G.rb_to_host(TsDev::RB_V, yh);
+            *ylow = yh.empty() ? 0 : yh[0];
+        }
+        G.table_from_reg(TsDev::RB_Y);
+        if (ec_inject_now(ECI_RBT)) G.inject_h(ECI_RBT);
+        if (!G.ec_on) { ok = true; break; }
+        if (!g_ec.init_check) { G.ec_chain_reset(); ok = true; break; }
+        if (G.ec_verify_table_reg(TsDev::RB_V)) { ok = true; break; }
+        ec_event(ECC_INIT, "s=%" PRIu64 ": h-table rebuilt from x^(2^%" PRIu64
+                 ") fails (1+y)(1+S) = (1+y)^(2^m)%s", G.s, k,
+                 tr < g_ec.max_retry ? " -- rebuilding" : "");
+        if (tr >= g_ec.max_retry) break;
+    }
+    G.rb_release();
+    return ok;
+}
+
+static bool init_table_at(TsDev &G, const SParams &P, u64 k,
+                          bool *rebuilt = nullptr, u64 *ylow = nullptr) {
+    const bool rb = use_rebuild(P, G.m, k);
+    if (rebuilt) *rebuilt = rb;
+    return rb ? rebuild_h_checked(G, k, ylow) : init_h_checked(G, k);
+}
+// the "Exponentiation took" line's note on how the table was built
+static std::string table_how(bool rebuilt, u64 k, u64 ylow) {
+    if (!rebuilt) return "";
+    char b[96];
+    snprintf(b, sizeof b, " (h-table rebuilt from x^(2^%" PRIu64 "), residue "
+             "%016" PRIx64 ")", k, ylow);
+    return b;
 }
 
 // one block: C from h, A *= C, advance h by m degrees.  With error
@@ -1584,19 +1900,22 @@ static bool localize(TsDev &G, GcdPool &pool, const SParams &P, u64 r,
             fflush(stdout);
         }
     }
-    // (c) last resort: rebuild from scratch (ka*m squarings -- hours at
-    //     production scale; only reachable with --hsnap-mb 0, with a
-    //     snapshot budget too small for the pending queue, or after a
-    //     resume with no fine checkpoint)
+    // (c) last resort: build the table at ka again -- from x^(2^ka) when
+    //     that is cheaper (round 14: minutes, not the hours of ka*m
+    //     squarings).  Reached with --hsnap-mb 0, after a resume into the
+    //     hit interval, or after a resume from a small checkpoint.
     if (!have_h) {
         double t0 = trin_now_s();
-        if (!init_h_checked(G, ka)) {
+        bool rebuilt = false;
+        u64 ylow = 0;
+        if (!init_table_at(G, P, ka, &rebuilt, &ylow)) {
             ec_trip = true;
             return false;
         }
         G.sync();
         if (P.verbose) {
-            printf("Re-exponentiation took %f\n", trin_now_s() - t0);
+            printf("Re-exponentiation took %f%s\n", trin_now_s() - t0,
+                   table_how(rebuilt, ka, ylow).c_str());
             fflush(stdout);
         }
     }
@@ -1662,7 +1981,7 @@ static bool localize(TsDev &G, GcdPool &pool, const SParams &P, u64 r,
         }
         u64 id = gseq++;
         pool.submit(id, hostA, T, G.ec_on ? &G.ecA : nullptr);
-        GcdRes R = pool.wait_get(id);
+        GcdRes R = wait_gcd(pool, id);
         u64 kb = kcur + (u64)qfirst * G.m - 1;
         if (R.ec_bad) {
             ec_event(ECC_GCD, "s=%" PRIu64 " fineDDF gcd %" PRIu64 "..%"
@@ -1780,7 +2099,42 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
                       std::shared_ptr<HSnap> h; std::vector<u64> a; } rb;
 
     bool resumed = false;
-    if (resume->valid && resume->H.s == s) {
+    // round 14: a small checkpoint has no table.  [sr_kiv, sr_kc-1] was
+    // scanned before it was written and A holds that part's product: it
+    // gets its gcd, then the scan goes on from sr_kc with a table rebuilt
+    // there (both below, after the fine-DDF check) -- with this run's m.
+    bool small_resume = false;
+    u64 sr_kiv = 0, sr_kc = 0;
+    std::vector<u64> sr_a;
+    if (resume->valid && resume->H.s == s && resume->small) {
+        const CkptHdr &H = resume->H;
+        sr_kiv = H.k_iv;
+        sr_kc = H.k_iv + H.blk * H.m;
+        if (H.has_A) sr_a = std::move(resume->a);
+        bool seeded = false;
+        if (!(g_cost_gcd.load() > 0) && H.cost_gcd > 0) {
+            g_cost_gcd.store(H.cost_gcd);
+            seeded = true;
+        }
+        if (!(g_cost_deg.load() > 0) && H.cost_deg > 0) {
+            g_cost_deg.store(H.cost_deg);
+            seeded = true;
+        }
+        k = sr_kc;
+        small_resume = true;
+        resume->valid = false;
+        if (P.verbose) {
+            printf("Resumed s=%" PRIu64 " from its small checkpoint at degree "
+                   "%" PRIu64 " (interval begun at %" PRIu64 ")\n", s, sr_kc,
+                   sr_kiv);
+            if (seeded && P.sched_opt && !P.sched_G)
+                printf("   [schedule costs from the checkpoint: gcd %.3g s, "
+                       "%.3g ms/degree: G %" PRIu64 " degrees]\n",
+                       g_cost_gcd.load(), 1e3 * g_cost_deg.load(),
+                       sched_G_now(P));
+            fflush(stdout);
+        }
+    } else if (resume->valid && resume->H.s == s) {
         const CkptHdr &H = resume->H;
         k = H.k_iv;
         Q.q = (long)H.q;
@@ -1830,14 +2184,17 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         resume->valid = false;
         k = P.skip + 1;
         double t0 = trin_now_s();
-        if (!init_h_checked(G, k)) {
+        bool rebuilt = false;
+        u64 ylow = 0;
+        if (!init_table_at(G, P, k, &rebuilt, &ylow)) {
             out.kind = ScanOut::EC_RETRY;
             out.wall = trin_now_s() - s_t0;
             return out;
         }
         G.sync();
         if (P.verbose) {
-            printf("Exponentiation took %f\n", trin_now_s() - t0);
+            printf("Exponentiation took %f%s\n", trin_now_s() - t0,
+                   table_how(rebuilt, k, ylow).c_str());
             fflush(stdout);
         }
         G.reset_A();
@@ -1846,21 +2203,19 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         if (P.Zq && Q.q > P.Zq) Q.q = P.Zq;
     }
 
+    // An interval's gcd, from submission to verdict.  Round 14: the scan
+    // always waits for it before the next interval -- no speculation (the
+    // old --pend-max N let N-1 intervals run ahead; with the gcd on the GPU
+    // that only made both slower, Gord's TESTPLAN_R9 step 3).
     struct Pend { u64 seq, ka, kb; long q;
                   std::shared_ptr<HSnap> h0; };
-    std::deque<Pend> pending;
     u64 vf = k;                // verified frontier: all degrees < vf clear
+    if (small_resume && !sr_a.empty()) vf = sr_kiv;   // until its gcd
 
-    // checkpoint candidate: h at the start of an interval whose
-    // predecessors were all verified at snapshot time
-    struct Cand { bool valid = false; u64 k_iv = 0; long q = 0;
-                  std::shared_ptr<HSnap> h; } cand;
-    // h-table snapshots kept so that a hit can be localized without
-    // rebuilding the table (see FineHdr).  One per interval with an
-    // outstanding gcd; bounded by --hsnap-mb.
-    const double snap_mb = (double)G.m * G.nw * 8.0 / (1024 * 1024);
-    long nsnap_max = (P.hsnap_mb <= 0) ? 0 : (long)(P.hsnap_mb / snap_mb);
-    if (P.hsnap_mb > 0 && nsnap_max < 1) nsnap_max = 1;
+    // The interval-start h-table is kept (in host RAM, fold-checked) while
+    // its gcd runs, so that a hit can be localized without rebuilding the
+    // table (see FineHdr).  --hsnap-mb 0 turns that off.
+    const long nsnap_max = P.hsnap_mb > 0 ? 1 : 0;
     double last_ckpt = trin_now_s();
     long blocks_done_hook = 0;
     bool ck_trip = false;      // write_ckpt: the state failed verification
@@ -1880,6 +2235,14 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         H.tune = P.tune;
     };
 
+    // round 14: the small checkpoint goes with the big one, from
+    // --ckps-threshold degrees on (the state's degree: k_iv + blk*m)
+    auto save_small = [&](const CkptHdr &H, const std::vector<u64> &aa) {
+        if (P.ckps_base.empty() || H.k_iv + H.blk * H.m < P.ckps_from)
+            return;
+        save_ckps(P.ckps_base, H, aa, P.verbose);
+    };
+
     // Nothing unverified is ever saved: the mid-interval flavor first
     // closes the h-table chain window, and both the table and A are
     // downloaded through the fold-checked paths.
@@ -1889,7 +2252,10 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         CkptHdr H;
         ckpt_hdr(H);
         std::vector<u64> aa;
-        if (vf == k) {           // current interval fully verified behind us
+        // Every degree below the current interval has a clear verdict (the
+        // scan waits for each gcd), so the state between two blocks is
+        // always checkpointable.
+        if (vf == k) {
             H.k_iv = k; H.blk = 0; H.q = (u64)Q.q;
             // mid-interval flavor if we are inside the interval
             // (caller ensures we are between blocks)
@@ -1924,16 +2290,14 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
                 return;
             }
             save_ckpt(P.ckpt_base, H, snap->h, aa, P.verbose);
+            save_small(H, aa);
             if (ec) {
                 rb.valid = true;
                 rb.k_iv = k; rb.blk = b; rb.q = Q.q;
                 rb.h = snap;
                 rb.a = aa;
             }
-        } else if (cand.valid && cand.h) {
-            H.k_iv = cand.k_iv; H.blk = 0; H.q = (u64)cand.q;
-            save_ckpt(P.ckpt_base, H, cand.h->h, aa, P.verbose);
-        } else if (exiting && P.verbose) {
+        } else if (exiting && P.verbose) {    // not reached since round 14
             fprintf(stderr, "  [no verified state to checkpoint; s=%" PRIu64
                     " will restart from scratch on resume]\n", s);
         }
@@ -2031,9 +2395,7 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
             vf = pv.kb + 1;
             return 0;
         }
-        // hit: stop speculation, resolve
-        pool.forget_all_pending();
-        pending.clear();
+        // hit: resolve
         std::vector<u64> g;
         u64 gdeg = R.gdeg, rka = pv.ka, rkb = pv.kb;
         bool have_g = false;
@@ -2082,6 +2444,42 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         }
     }
 
+    // round 14: resuming from a small checkpoint (see the resume branch)
+    if (!fine_resumed && small_resume) {
+        if (!sr_a.empty()) {
+            if (P.verbose) {
+                printf("Interval %" PRIu64 "..%" PRIu64 " (scanned before the "
+                       "small checkpoint):\n", sr_kiv, sr_kc - 1);
+                fflush(stdout);
+            }
+            EcFold fa;
+            ecf_fold_host(fa, sr_a.data(), sr_a.size());
+            u64 id = gseq++;
+            pool.submit(id, sr_a, T, ec ? &fa : nullptr);
+            Pend pv{id, sr_kiv, sr_kc - 1,
+                    (long)((sr_kc - sr_kiv + (u64)G.m - 1) / (u64)G.m),
+                    std::shared_ptr<HSnap>()};
+            GcdRes R = wait_gcd(pool, id);
+            TS_CONSUME(pv, R);           // a hit is localized and resolved
+        }
+        if (k <= rhigh) {
+            double t0 = trin_now_s();
+            bool rebuilt = false;
+            u64 ylow = 0;
+            if (!init_table_at(G, P, k, &rebuilt, &ylow)) goto ec_retry;
+            G.sync();
+            if (P.verbose) {
+                printf("Exponentiation took %f%s\n", trin_now_s() - t0,
+                       table_how(rebuilt, k, ylow).c_str());
+                fflush(stdout);
+            }
+        }
+        G.reset_A();
+        Q.G = (double)sched_G_now(P);
+        Q.plan(k);
+        if (P.Zq && Q.q > P.Zq) Q.q = P.Zq;
+    }
+
     // main interval loop
     long n_iv;                 // intervals begun by this call (--intervals)
     n_iv = 0;                  // (assigned: gotos above may cross it)
@@ -2109,12 +2507,6 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         }
         if ((P.zq && q > P.zq) ||               // -z: give up
             (P.max_iv && n_iv >= P.max_iv)) {   // --intervals N done
-            while (!pending.empty()) {          // a pending gcd may hit
-                Pend pv = pending.front();
-                pending.pop_front();
-                GcdRes R = pool.wait_get(pv.seq);
-                TS_CONSUME(pv, R);
-            }
             out.kind = ScanOut::GAVE_UP;
             out.cleared = vf - 1;               // every verdict is in
             if (P.verbose) {
@@ -2132,8 +2524,8 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
             fflush(stdout);
         }
         // The table has been idle since the chain was last closed (through
-        // the previous interval's gcd, under --pend-max 1): confirm it is
-        // unchanged BEFORE it is snapshotted and built upon.
+        // the previous interval's gcd): confirm it is unchanged BEFORE it is
+        // snapshotted and built upon.
         if (ec && !G.ec_window_check()) {
             ec_event(ECC_IDLE, "s=%" PRIu64 ": h-table changed while idle "
                      "before interval %" PRIu64 "..%" PRIu64, s, k, k2);
@@ -2146,13 +2538,12 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
                      "taken before the gcd wait; continuing", s);
         }
         // h at the interval start: the state fine DDF would otherwise have
-        // to rebuild, and (when everything behind us is verified) also the
-        // checkpoint candidate.  blk0 != 0 means we resumed INTO this
-        // interval, so the device h is past its start and must not be kept.
+        // to rebuild, and the error checks' restart point.  blk0 != 0 means
+        // we resumed INTO this interval, so the device h is past its start
+        // and must not be kept.
         std::shared_ptr<HSnap> h0;
         bool need_cand = (!resumed && vf == k);
-        bool keep_h0 = (blk0 == 0 && nsnap_max > 0 &&
-                        (long)pending.size() + 1 <= nsnap_max);
+        bool keep_h0 = (blk0 == 0 && nsnap_max > 0);
         if (pre_h0) {
             h0 = pre_h0;                 // already downloaded and verified
             pre_h0.reset();
@@ -2170,35 +2561,20 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
                 G.h_to_host(h0->h);
             }
         }
-        if (need_cand) {
-            cand.valid = true;
-            cand.k_iv = k; cand.q = q;
-            cand.h = h0;
-            if (ec) {                    // verified, and nothing pending
-                rb.valid = true;         // below it: a restart point
-                rb.k_iv = k; rb.blk = 0; rb.q = q;
-                rb.h = h0;
-                rb.a.clear();
-            }
+        if (need_cand && ec) {           // verified, and nothing pending
+            rb.valid = true;             // below it: a restart point
+            rb.k_iv = k; rb.blk = 0; rb.q = q;
+            rb.h = h0;
+            rb.a.clear();
         }
         if (h0 && ec_inject_now(ECI_SNAP)) {    // test hook: RAM rot
             u64 bit = ec_inject_rnd((u64)h0->h.size() * 64);
             h0->h[bit >> 6] ^= 1ULL << (bit & 63);
             ec_inject_note(ECI_SNAP, bit);
         }
-        double iv_t0 = trin_now_s(), iv_poll = 0;
+        double iv_t0 = trin_now_s();
         for (long b = blk0; b < q; b++) {
             blocks_done_hook = b;
-            // poll verdicts between blocks
-            double p0 = trin_now_s();
-            while (!pending.empty()) {
-                GcdRes R;
-                if (!pool.try_get(pending.front().seq, R)) break;
-                Pend pv = pending.front();
-                pending.pop_front();
-                TS_CONSUME(pv, R);
-            }
-            iv_poll += trin_now_s() - p0;
             if (g_stop || (P.die_after_blocks >= 0 &&
                            --((SParams &)P).die_after_blocks < 0)) {
                 G.sync();
@@ -2217,7 +2593,7 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         }
         blocks_done_hook = 0;
         G.sync();
-        double iv_wall = trin_now_s() - iv_t0 - iv_poll;
+        double iv_wall = trin_now_s() - iv_t0;
         out.degrees_scanned += (u64)(q - blk0) * G.m;
         if (q > blk0)
             cost_note(g_cost_deg, iv_wall / (double)((q - blk0) * G.m));
@@ -2231,46 +2607,37 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
             fflush(stdout);
         }
         if (!fetch_A(G, hostA)) goto ec_retry;
-        u64 id = gseq++;
-        pool.submit(id, hostA, T, ec ? &G.ecA : nullptr);
-        pending.push_back(Pend{id, k, k2, q,
-                               keep_h0 ? h0 : std::shared_ptr<HSnap>()});
-        G.reset_A();
-        resumed = false;
-        blk0 = 0;
-        k = k2 + 1;
-        // The table now sits idle through this interval's gcd, and a long
-        // interval is expensive to redo: save the next interval's start
-        // table first, so that an idle flip costs a reload, not a rescan.
-        if (ec && k <= rhigh && (int)pending.size() >= P.pend_max &&
-            iv_wall >= P.ec_presnap_secs) {
-            pre_h0 = std::make_shared<HSnap>();
-            if (!G.h_to_host_ec(pre_h0->h, pre_h0->f)) {
-                ec_event(ECC_XFER, "s=%" PRIu64 ": h-table download after "
-                         "interval %" PRIu64 "..%" PRIu64 " could not be "
-                         "confirmed", s, pending.back().ka, k2);
-                goto ec_retry;
+        {
+            u64 id = gseq++;
+            pool.submit(id, hostA, T, ec ? &G.ecA : nullptr);
+            Pend pv{id, k, k2, q, keep_h0 ? h0 : std::shared_ptr<HSnap>()};
+            G.reset_A();
+            resumed = false;
+            blk0 = 0;
+            k = k2 + 1;
+            // The table now sits idle through this interval's gcd, and a
+            // long interval is expensive to redo: save the next interval's
+            // start table first, so that an idle flip costs a reload, not
+            // a rescan.
+            if (ec && k <= rhigh && iv_wall >= P.ec_presnap_secs) {
+                pre_h0 = std::make_shared<HSnap>();
+                if (!G.h_to_host_ec(pre_h0->h, pre_h0->f)) {
+                    ec_event(ECC_XFER, "s=%" PRIu64 ": h-table download "
+                             "after interval %" PRIu64 "..%" PRIu64 " could "
+                             "not be confirmed", s, pv.ka, k2);
+                    goto ec_retry;
+                }
+                pre_h0->has_f = true;
             }
-            pre_h0->has_f = true;
-        }
-        if (ec_inject_now(ECI_IDLE)) G.inject_h(ECI_IDLE);
-        if ((int)pending.size() >= P.pend_max) {   // bound speculation
-            Pend pv = pending.front();
-            pending.pop_front();
-            GcdRes R = pool.wait_get(pv.seq);
+            if (ec_inject_now(ECI_IDLE)) G.inject_h(ECI_IDLE);
+            GcdRes R = wait_gcd(pool, pv.seq);
             TS_CONSUME(pv, R);
         }
         Q.G = (double)sched_G_now(P);
         Q.plan(k);
         if (P.Zq && Q.q > P.Zq) Q.q = P.Zq;
     }
-    // exhausted the degree range: drain all pending verdicts
-    while (!pending.empty()) {
-        Pend pv = pending.front();
-        pending.pop_front();
-        GcdRes R = pool.wait_get(pv.seq);
-        TS_CONSUME(pv, R);
-    }
+    // exhausted the degree range (every verdict is in)
     if (!fine_resumed) {
         out.kind = maxd_limited ? ScanOut::GAVE_UP : ScanOut::PRIMITIVE;
         out.cleared = vf - 1;                   // >= rhigh (whole blocks)
@@ -2279,9 +2646,8 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
 
 ec_retry:
     // An error check failed.  Nothing computed since the rollback state is
-    // trusted: drop the in-flight gcds and hand that state back.
+    // trusted: drop the in-flight gcd and hand that state back.
     pool.forget_all_pending();
-    pending.clear();
     resume->valid = false;
     resume->has_fh = false;
     if (rb.valid && rb.h) {
@@ -2328,13 +2694,7 @@ static ScanOut scan_one_s(TsDev &G, GcdPool &pool, const SParams &P,
             return o;
         }
         // no state in RAM: fall back to the newest checkpoint on disk
-        if (!RS->valid && !P.ckpt_base.empty()) {
-            RS->valid = load_ckpt(P.ckpt_base, RS->H, RS->h, RS->a) &&
-                        RS->H.r == r && RS->H.s == s &&
-                        RS->H.skip <= P.skip && RS->H.m == (u64)G.m &&
-                        RS->H.nw == (u64)G.nw;
-            RS->has_fh = false;
-        }
+        if (!RS->valid) load_resume(*RS, P, r, s, G.nw, G.m);
         u64 rk = RS->valid ? RS->H.k_iv : 0;
         u64 rblk = RS->valid ? RS->H.blk : 0;
         consec = (rk == last_k && rblk == last_blk) ? consec + 1 : 1;
@@ -2620,6 +2980,72 @@ static int selftest_table_suites(TsTestEnv &E) {
         if (!ok_chain) bad++;
         if (!ok_init) bad++;
     }
+    // (3r) round 14: the table rebuilt from x^(2^k) (TsDev::table_from_reg,
+    //      under rebuild_h_checked's Gerbicz chain and check) is the table
+    //      init_h_at builds, word for word; a bit flipped in y during the
+    //      chain, or in the rebuilt table, is caught and the result is
+    //      still that table
+    {
+        const bool sv_quiet = g_ec_quiet;
+        const EcCfg sv_cfg = g_ec;
+        g_ec.log_path.clear();
+        g_ec.init_check = true;
+        g_ec_quiet = true;
+        bool ok_eq = true, ok_flt = true;
+        int ncase = 0, nflt = 0;
+        const u64 rr = 4423;
+        const u64 svs[] = {1, 130, 131, 2211};
+        const int ms[] = {2, 3, 5, 8, 13};
+        const u64 ks[] = {0, 1, 7, 60, 333, 2600};
+        for (u64 sv : svs)
+            for (int m : ms)
+                for (u64 kst : ks) {
+                    auto Gp = E.make(rr, m, 0);
+                    TsDev &G = *Gp;
+                    G.set_s(sv);
+                    G.ec_setup(true);
+                    std::vector<u64> want, got;
+                    G.init_h_at(kst);
+                    G.h_to_host(want);
+                    bool okr = rebuild_h_checked(G, kst);
+                    G.h_to_host(got);
+                    if (!okr || got != want) ok_eq = false;
+                    ncase++;
+                    G.fini();
+                }
+        const u64 e0 = g_ecs.fails[ECC_INIT].load();
+        for (int site : {ECI_RBY, ECI_RBT})
+            for (int N = 1; N <= 6; N++) {
+                const u64 kst = 2600;
+                auto Gp = E.make(rr, 5, 0);
+                TsDev &G = *Gp;
+                G.set_s(131);
+                G.ec_setup(true);
+                std::vector<u64> want, got;
+                G.init_h_at(kst);
+                G.h_to_host(want);
+                const u64 f0 = g_ecs.fails[ECC_INIT].load();
+                g_eci.arm(site, site == ECI_RBY ? 3 * N : 1, 77 * (u64)N);
+                bool okr = rebuild_h_checked(G, kst);
+                const bool did = g_eci.fired.load() > 0;
+                g_eci.disarm();
+                G.h_to_host(got);
+                if (!did || !okr || got != want ||
+                    g_ecs.fails[ECC_INIT].load() == f0)
+                    ok_flt = false;
+                nflt++;
+                G.fini();
+            }
+        g_ec_quiet = sv_quiet;
+        g_ec = sv_cfg;
+        printf("rebuild: table from x^(2^k) == init_h_at (%3d cases)  %s\n",
+               ncase, ok_eq ? "PASS" : "FAIL");
+        printf("rebuild: %2d faults in y / in the table, %2" PRIu64
+               " caught      %s\n", nflt,
+               g_ecs.fails[ECC_INIT].load() - e0, ok_flt ? "PASS" : "FAIL");
+        if (!ok_eq) bad++;
+        if (!ok_flt) bad++;
+    }
     return bad;
 }
 
@@ -2853,6 +3279,81 @@ static int selftest_scan_suites(TsTestEnv &E, int gcd_threads) {
             G.fini();
         }
         printf("checkpoint kill/resume equivalence                 %s\n",
+               okk ? "PASS" : "FAIL");
+        if (!okk) bad++;
+    }
+
+    // (7s) round 14: the same with only the small checkpoint left (.ckpt
+    //      deleted), resumed at another m, and every table built by the
+    //      rebuild: the partial interval gets its gcd, the table is rebuilt
+    //      at the degree reached, and the answer is the oracle's
+    {
+        u64 nok = 0, nrun = 0, npart = 0;
+        bool okk = true;
+        int mi = 0;
+        for (auto &kv : want) {
+            if (!(kv.second.found && kv.second.d > 60) || nrun >= 40) continue;
+            const u64 sv = kv.first;
+            const int m1 = 4 + (mi % 3), m2 = m1 + 1 + (mi % 2);
+            mi++;
+            SParams P;
+            P.skip = skip; P.maxd = maxd; P.q0 = 2;
+            P.canzass_max = 540;
+            P.verbose = 0;
+            P.ckpt_base = "/tmp/tsfactor_test_s.ckpt";
+            P.ckps_base = "/tmp/tsfactor_test_s.ckps";
+            P.ckpt_secs = 1e9;
+            P.ckps_from = 0;
+            P.rebuild_from = (mi & 1) ? 1 : 0;   // half with every table rebuilt
+            if (mi % 3 == 0) P.canzass_max = 1;  // and some through fine DDF
+            for (long ka : {1L, 2L, 4L, 7L, 25L, 33L, 38L, 41L}) {
+                remove_ckpts(P.ckpt_base);
+                remove_ckpts(P.ckps_base);
+                auto Gp = E.make(rr, m1, 0);
+                TsDev &G = *Gp;
+                SParams P2 = P;
+                P2.die_after_blocks = ka;
+                ScanOut r1 = scan_one_s(G, pool, P2, rr, sv, gseq, nullptr);
+                G.fini();
+                nrun++;
+                if (r1.kind != ScanOut::INTERRUPTED) {
+                    if (r1.kind == ScanOut::FOUND && r1.d == kv.second.d)
+                        nok++;
+                    else okk = false;
+                    continue;
+                }
+                remove_ckpts(P.ckpt_base);   // only the small one is left
+                auto Gq = E.make(rr, m2, 0);
+                TsDev &G2 = *Gq;
+                ResumeState RS;
+                load_resume(RS, P, rr, sv, G2.nw, 0);
+                const bool was_small = RS.valid && RS.small;
+                // the factor inside the part scanned before the checkpoint:
+                // the gcd of that part hits and is localized
+                if (was_small && RS.H.blk &&
+                    kv.second.d < RS.H.k_iv + RS.H.blk * RS.H.m)
+                    npart++;
+                ScanOut r2 = scan_one_s(G2, pool, P, rr, sv, gseq,
+                                        RS.valid ? &RS : nullptr);
+                G2.fini();
+                if (was_small && r2.kind == ScanOut::FOUND &&
+                    r2.d == kv.second.d &&
+                    (!kv.second.mask_ok || r2.hex == mask_hex(kv.second.mask)))
+                    nok++;
+                else {
+                    okk = false;
+                    printf("  small ckpt s=%" PRIu64 " kill@%ld m %d->%d: kind "
+                           "%d d=%" PRIu64 " want %" PRIu64 " (small %d)\n",
+                           sv, ka, m1, m2, (int)r2.kind, r2.d, kv.second.d,
+                           was_small);
+                }
+            }
+        }
+        remove_ckpts("/tmp/tsfactor_test_s.ckpt");
+        remove_ckpts("/tmp/tsfactor_test_s.ckps");
+        if (!nrun || !npart) okk = false;
+        printf("small checkpoint resume, other m (%2" PRIu64 "/%2" PRIu64
+               ", %" PRIu64 " hit before)  %s\n", nok, nrun, npart,
                okk ? "PASS" : "FAIL");
         if (!okk) bad++;
     }
@@ -3115,9 +3616,6 @@ static int selftest_scan_suites(TsTestEnv &E, int gcd_threads) {
                     P.skip = skip; P.maxd = maxd; P.q0 = 2;
                     P.canzass_max = S.fine ? 1 : 540;
                     P.verbose = 0;
-                    // serial verdicts: every fault lands in work that
-                    // counts, and the run is reproducible
-                    P.pend_max = 1;
                     u64 e0 = g_ecs.total() + g_ecs.xfer_retries.load() +
                              g_ecs.gcd_reruns.load();
                     g_eci.arm(S.site, N, 1000 * (u64)S.site + (u64)N);
@@ -3163,38 +3661,6 @@ static int selftest_scan_suites(TsTestEnv &E, int gcd_threads) {
                " wrong            %s\n", t_fired, t_det, t_on_wrong,
                t_off_wrong, t_off_fired, okk ? "PASS" : "FAIL");
         if (!okk) bad++;
-
-        // (11b) the same block-level faults with speculation on (default
-        //       --pend-max): a fault may now land in work that a hit
-        //       verdict discards, so only the answer is asserted
-        {
-            g_ec_quiet = true;
-            u64 runs = 0, wrong = 0;
-            for (int site : {ECI_H, ECI_A, ECI_C, ECI_T, ECI_RED,
-                             ECI_IDLE, ECI_JOB})
-                for (int N = 1; N <= 34; N += 3) {
-                    auto Gp = E.make(rr, 5, 0);
-                    TsDev &G = *Gp;
-                    SParams P;
-                    P.skip = skip; P.maxd = maxd; P.q0 = 2;
-                    P.canzass_max = 540;
-                    P.verbose = 0;
-                    g_eci.arm(site, N, 31 * (u64)site + (u64)N);
-                    ScanOut res = scan_one_s(G, pool, P, rr, deep_s, gseq,
-                                             nullptr);
-                    g_eci.disarm();
-                    pool.drain();
-                    runs++;
-                    if (!(res.kind == ScanOut::FOUND && res.d == deep_d &&
-                          res.hex == deep_hex)) wrong++;
-                    G.fini();
-                }
-            g_ec_quiet = sv_quiet;
-            printf("EC: faults under speculation (%" PRIu64 " runs, %"
-                   PRIu64 " wrong)          %s\n", runs, wrong,
-                   wrong ? "FAIL" : "PASS");
-            if (wrong) bad++;
-        }
 
         // (12) recovery paths
         {
@@ -3246,7 +3712,6 @@ static int selftest_scan_suites(TsTestEnv &E, int gcd_threads) {
                 TsDev &G = *Gp;
                 SParams P3 = P;
                 P3.ec_presnap_secs = 0;
-                P3.pend_max = 1;
                 u64 r0 = g_ecs.restarts.load(), p0 = g_ecs.repairs.load();
                 g_eci.arm(ECI_IDLE, 1, 7);
                 ScanOut o = scan_one_s(G, pool, P3, rr, deep_s, gseq, nullptr);
@@ -3464,7 +3929,6 @@ static int selftest_scan_suites(TsTestEnv &E, int gcd_threads) {
             P.skip = skip; P.maxd = maxd; P.q0 = 3;
             P.canzass_max = 540;
             P.verbose = 0;
-            P.pend_max = 1;
             for (size_t i = 0; i < surv.size(); i += 5) {
                 u64 sv = surv[i];
                 hyb_fault_at = 1 + (long)(i % 7);
@@ -3549,9 +4013,6 @@ struct TsPlatform {
     }
     virtual void gcd_hook_fini() {}
     virtual u64 default_G0() const = 0;            // gcd cost in degrees
-    virtual void default_threads(int &gcd_threads, int &pend_max) {
-        (void)gcd_threads; (void)pend_max;
-    }
     // threads inside one gcd when --gcd-mt is not given: 0 = automatic
     // (the cores the scan and the gcd workers leave over, at most 4)
     virtual int default_gcd_mt() const { return 0; }
@@ -3662,6 +4123,10 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "  \"s irreducible\", \"s rA-B\": skipped).  So survivor files, results\n"
         "  files and remnants files can all be lists, and several can be given:\n"
         "  an s is scanned from D+1, D the largest degree any line gives it.\n"
+        "  A checkpoint file (.ckpt or .ckps, from another --out or another\n"
+        "  machine) is a list too: it is copied to this --out's name for its\n"
+        "  s, and s resumes from it -- unless this --out already has a\n"
+        "  checkpoint of s as far or further (a rerun), which is kept.\n"
         "Options:\n"
         "  -u D            lines \"s\" and \"s u\" have no factor of degree <= D\n"
         "                  (55 for coarse_sieve's out55.survivors.txt).  Without\n"
@@ -3676,7 +4141,7 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  CPU stage without a fixed --maxd\n"
         "  --stdin-timeout N   stream mode: keep reading standard input as\n"
         "                  lines arrive (a growing file is followed like\n"
-        "                  tail -F) and stop after N seconds without a new\n"
+        "                  tail -f) and stop after N seconds without a new\n"
         "                  line; 0 = never (a pipe still ends when its writer\n"
         "                  closes it).  Without it, input ends at EOF\n"
         "  --workers N     tsfactor_cpu: N survivors at once, one process each\n"
@@ -3701,13 +4166,21 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  per prefix (PREFIX.lock)\n"
         "  --no-ckpt       disable checkpointing\n"
         "  --ckpt-mins N   periodic checkpoint cadence (default 15)\n"
-        "  --gcd-threads N CPU GCD pool size\n"
-        "  --pend-max N    max speculative intervals in flight\n"
+        "  --ckps-threshold D   from degree D on (default 100000), write a\n"
+        "                  small checkpoint PREFIX_r<r>_s<s>.ckps next to\n"
+        "                  each .ckpt: no h-table (17 MB at r = 136279841),\n"
+        "                  resumable at any m on any machine; the table is\n"
+        "                  rebuilt from x^(2^k) on resume.  0: from the start\n"
+        "  --rebuild-from D     build an h-table at degree >= D from x^(2^k)\n"
+        "                  (k squarings + m(m-1)/2 products) instead of by m*k\n"
+        "                  squarings.  Default: when the timings say it is\n"
+        "                  cheaper (from ~40000 on a GPU, ~2500 on a CPU)\n"
+        "  --gcd-threads N gcds computed at once (default 1; 2 with --ecg-dup,\n"
+        "                  whose two copies then run side by side)\n"
         "  --canzass-max D fineDDF threshold (default 2*r^(2/3))\n"
-        "  --hsnap-mb N    RAM for h-table snapshots (default 2048); one per\n"
-        "                  interval with an outstanding gcd, so a deep hit\n"
-        "                  is localized without rebuilding the h-table\n"
-        "                  (hours at r=136M).  0 restores the old rebuild\n"
+        "  --hsnap-mb N    RAM for the interval-start h-table snapshot (default\n"
+        "                  2048): a hit is localized without rebuilding the\n"
+        "                  h-table.  0: none (the table is rebuilt if needed)\n"
         "  --gcd-mt N      CPU threads inside each gcd (default: automatic)\n"
         "  --gcd-finish-bits N    gcd engine hands over to NTL below N bits\n"
         "  --gcd-base-bits N      gcd engine: word-level base case size\n"
@@ -3736,12 +4209,13 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  same point (default 3; exit status 3)\n"
         "  --ec-fault SITE:N   TEST: flip one bit at the N-th opportunity of\n"
         "                  SITE (h hmid a c t red idle init xferh xfera snap\n"
-        "                  hold job gcd)\n"
+        "                  hold job gcd rby rbt)\n"
         "%s", PL.prog(), PL.prog(), PL.prog(), PL.prog(), PL.usage_extra());
     exit(status);
 }
 
-// checkpoints <prefix>_r<r>_s<N>.ckpt in the prefix's directory, by s
+// checkpoints <prefix>_r<r>_s<N>.ckpt (or .ckps, any generation, or the
+// fine-DDF file) in the prefix's directory, by s
 static std::set<u64> list_ckpt_s(const std::string &prefix, u64 r) {
     std::set<u64> out;
     std::string dir = ".", base = prefix;
@@ -3763,11 +4237,163 @@ static std::set<u64> list_ckpt_s(const std::string &prefix, u64 r) {
         const char *p = n.c_str() + head.size();
         char *end = nullptr;
         unsigned long long sv = strtoull(p, &end, 10);
-        if (end == p || strcmp(end, ".ckpt") != 0 || !sv) continue;
-        out.insert((u64)sv);
+        if (end == p || !sv) continue;
+        static const char *const sfx[] = {".ckpt", ".ckpt.1", ".ckpt.2",
+                                          ".ckpt.fine", ".ckps", ".ckps.1",
+                                          ".ckps.2"};
+        bool ours = false;
+        for (const char *x : sfx) ours = ours || strcmp(end, x) == 0;
+        if (ours) out.insert((u64)sv);
     }
     closedir(d);
     return out;
+}
+
+static bool file_exists(const std::string &p) {
+    struct stat st;
+    return stat(p.c_str(), &st) == 0;
+}
+
+// the checkpoint files of s, by name, for a note (Gord's R9 step 6)
+static std::string ckpt_files_of(const std::string &prefix, u64 r, u64 s) {
+    const std::string big = ckpt_base_for(prefix, r, s),
+                      small = ckps_base_for(prefix, r, s);
+    std::string out;
+    auto add = [&](const std::string &n) { out += (out.empty() ? "" : " ") + n; };
+    if (file_exists(big) || file_exists(big + ".1") || file_exists(big + ".2"))
+        add(big);
+    if (file_exists(big + ".fine")) add(big + ".fine");
+    if (file_exists(small) || file_exists(small + ".1") ||
+        file_exists(small + ".2"))
+        add(small);
+    return out.empty() ? "s=" + std::to_string(s) : out;
+}
+
+// Round 14: a checkpoint file given as a list -- how a survivor changes
+// hands.  "tsfactor_gpu r alice_r136279841_s12345.ckps --out bob" copies
+// the file to bob_r136279841_s12345.ckps and adds s to the work, known
+// clear below the interval the checkpoint is in.  Two steps: peek_ckpt
+// while the lists are read (the header, checked; --range and --no-ckpt
+// apply before anything is copied), import_ckpt once the results file is
+// read (an s already finished is not copied).  The copy is read back in
+// full (CRC) before it counts.
+//
+// Rerunning the same command must work (the quickstart says so): if bob
+// already has a checkpoint of s under that name that is as far as the
+// file or further -- the copy itself, or what his run wrote since -- it is
+// kept and resumed, and nothing is copied.  One that is behind the file,
+// or damaged, is not overwritten: the run stops and says so.
+struct CkImport {
+    std::string path;
+    CkptHdr H;
+    bool big;                  // a .ckpt (else a .ckps)
+};
+static u64 ckpt_degree(const CkptHdr &H) { return H.k_iv + H.blk * H.m; }
+
+// 0 = not a checkpoint (a text list); 1 = one of ours for this r, its
+// header checked; exits on an error
+static int peek_ckpt(const std::string &path, u64 r, CkImport &I) {
+    u64 mg = 0;
+    {
+        FILE *f = fopen(path.c_str(), "rb");
+        if (!f) return 0;
+        size_t n = fread(&mg, 1, sizeof mg, f);
+        fclose(f);
+        if (n != sizeof mg) return 0;
+    }
+    const bool big = mg == TS_CKPT_MAGIC, small = mg == TS_CKPS_MAGIC;
+    if (!big && !small) return 0;
+    CkptHdr H;
+    if ((big ? read_ckpt_hdr(path, H) : read_ckps_hdr(path, H)) != 1) {
+        fprintf(stderr, "%s: a damaged checkpoint (its header fails its "
+                "CRC)\n", path.c_str());
+        exit(1);
+    }
+    if (H.r != r) {
+        fprintf(stderr, "%s: a checkpoint for r=%" PRIu64 ", not %" PRIu64
+                "\n", path.c_str(), H.r, r);
+        exit(1);
+    }
+    if (!(H.s >= 1 && 2 * H.s < r) || H.k_iv < 1) {
+        fprintf(stderr, "%s: not a usable checkpoint (s=%" PRIu64 ")\n",
+                path.c_str(), H.s);
+        exit(1);
+    }
+    I.path = path;
+    I.H = H;
+    I.big = big;
+    return 1;
+}
+
+static void import_ckpt(const CkImport &I, const std::string &prefix,
+                        u64 r) {
+    const std::string &path = I.path;
+    const CkptHdr &H = I.H;
+    const bool big = I.big;
+    const std::string dst = big ? ckpt_base_for(prefix, r, H.s)
+                                : ckps_base_for(prefix, r, H.s);
+    struct stat a, b;
+    const bool same = stat(path.c_str(), &a) == 0 &&
+                      stat(dst.c_str(), &b) == 0 && a.st_ino == b.st_ino &&
+                      a.st_dev == b.st_dev;
+    if (!same && file_exists(dst)) {
+        CkptHdr D;
+        const bool valid =
+            (big ? read_ckpt_hdr(dst, D) : read_ckps_hdr(dst, D)) == 1 &&
+            D.r == r && D.s == H.s;
+        if (valid && ckpt_degree(D) >= ckpt_degree(H)) {
+            fprintf(stderr, "%s: not copied: %s is at degree %" PRIu64
+                    ", as far or further\n", path.c_str(), dst.c_str(),
+                    ckpt_degree(D));
+            return;
+        }
+        if (valid)
+            fprintf(stderr, "%s: %s exists already, at degree %" PRIu64
+                    " (behind this file's %" PRIu64 "); remove it first, "
+                    "or use another --out\n", path.c_str(), dst.c_str(),
+                    ckpt_degree(D), ckpt_degree(H));
+        else
+            fprintf(stderr, "%s: %s exists already (and cannot be read); "
+                    "remove it first, or use another --out\n", path.c_str(),
+                    dst.c_str());
+        exit(1);
+    }
+    if (!same) {
+        const std::string tmp = dst + ".tmp";
+        FILE *in = fopen(path.c_str(), "rb");
+        FILE *out = in ? fopen(tmp.c_str(), "wb") : nullptr;
+        bool ok = in && out;
+        std::vector<char> buf(1 << 20);
+        while (ok) {
+            size_t n = fread(buf.data(), 1, buf.size(), in);
+            if (!n) { ok = !ferror(in); break; }
+            ok = fwrite(buf.data(), 1, n, out) == n;
+        }
+        if (out) {
+            ok = ok && fflush(out) == 0 && fsync(fileno(out)) == 0;
+            ok = (fclose(out) == 0) && ok;
+        }
+        if (in) fclose(in);
+        if (ok) ok = rename(tmp.c_str(), dst.c_str()) == 0;
+        if (!ok) {
+            remove(tmp.c_str());
+            fprintf(stderr, "%s: cannot copy it to %s (%s)\n", path.c_str(),
+                    dst.c_str(), strerror(errno));
+            exit(1);
+        }
+    }
+    CkptHdr H2;
+    std::vector<u64> h, A;
+    if (!(big ? load_ckpt_one(dst, H2, h, A) : load_ckps_one(dst, H2, A))) {
+        fprintf(stderr, "%s: the checkpoint's data fails its CRC%s\n",
+                same ? path.c_str() : dst.c_str(),
+                same ? "" : " (the copy was removed)");
+        if (!same) remove(dst.c_str());
+        exit(1);
+    }
+    fprintf(stderr, "%s: %scheckpoint of s=%" PRIu64 " at degree %" PRIu64
+            "%s%s\n", path.c_str(), big ? "" : "small ", H.s,
+            ckpt_degree(H), same ? "" : " -> ", same ? "" : dst.c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -3824,6 +4450,22 @@ static SLine parse_sline(const char *p, u64 &sv, u64 &d) {
     if (*p == 'r' && isdigit((unsigned char)p[1])) return SL_RESOLVED;
     return SL_BAD;
 }
+
+// One line of a text file, however long.  A factor line "s d p<hex>" holds
+// d/4 hex digits -- megabytes for the largest factors -- so no fixed buffer
+// will do (round 14: a 512-byte fgets split such a line, and the rest of it
+// read as a bogus line).  next() returns the line with its '\n', or null.
+struct LineReader {
+    char *buf = nullptr;
+    size_t cap = 0;
+    LineReader() {}
+    LineReader(const LineReader &) = delete;
+    LineReader &operator=(const LineReader &) = delete;
+    ~LineReader() { free(buf); }
+    const char *next(FILE *f) {
+        return getline(&buf, &cap, f) >= 0 ? buf : nullptr;
+    }
+};
 
 // --range (round 13; the syntax of mersenne_trinomial.py's --range):
 //   A-B        A <= s < B          N      s = N
@@ -3890,6 +4532,7 @@ struct StdinStream {
     double timeout = 0, last = 0;
     u64 ln = 0;
     std::string buf;
+    size_t scanned = 0;        // buf[0, scanned) holds no '\n'
     void init(double t) {
         timeout = t;
         struct stat st;
@@ -3923,17 +4566,25 @@ struct StdinStream {
                 }
                 if (n == 0) { if (!reg) eof = true; break; }
                 buf.append(tmp, (size_t)n);
-                size_t e;
-                while ((e = buf.find('\n')) != std::string::npos) {
-                    std::string L = buf.substr(0, e + 1);
-                    buf.erase(0, e + 1);
+                size_t pos = 0, e;
+                while ((e = buf.find('\n', scanned > pos ? scanned : pos)) !=
+                       std::string::npos) {
+                    std::string L = buf.substr(pos, e + 1 - pos);
+                    pos = e + 1;
                     f(L.c_str(), ++ln);
                     got++;
                 }
+                buf.erase(0, pos);         // once per read, not per line
+                scanned = buf.size();
             }
             if (got) { last = trin_now_s(); return got; }
             if (eof) {
-                if (!buf.empty()) { f(buf.c_str(), ++ln); buf.clear(); return 1; }
+                if (!buf.empty()) {
+                    f(buf.c_str(), ++ln);
+                    buf.clear();
+                    scanned = 0;
+                    return 1;
+                }
                 return -1;
             }
             if (!block) return 0;
@@ -3958,6 +4609,25 @@ struct StdinStream {
         }
     }
 };
+
+// One result line, appended in ONE write() (the results file is opened
+// with O_APPEND: --workers processes share it, and a factor line can be
+// megabytes long, so stdio's buffer-sized pieces could interleave with
+// another worker's line), then fsync'ed.  False on any failure.
+static bool append_result(FILE *rf, const std::string &line) {
+    if (fflush(rf) != 0) return false;
+    const int fd = fileno(rf);
+    size_t off = 0;
+    while (off < line.size()) {
+        ssize_t n = write(fd, line.data() + off, line.size() - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        off += (size_t)n;
+    }
+    return fsync(fd) == 0;
+}
 
 // --workers (round 13): the parent reads the lists and tunes, then forks N
 // worker processes and hands them survivors one at a time through a
@@ -3990,7 +4660,6 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     bool ecg_explicit = false, ecg_xgcd = false, gcd_ntl = false;
     int gcd_mt = 0;            // 0 = automatic
     bool gcd_mt_auto = false;
-    bool pend_set = false;
     std::vector<SRange> ranges;        // --range (empty: every s)
     double stdin_timeout = -1;         // --stdin-timeout (stream mode if >= 0)
     int workers = 1;                   // --workers (tsfactor_cpu)
@@ -4097,9 +4766,16 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         else if (a == "--gcd-full-apply")      // A/B: the pre-EC engine
             hyb_split_apply = false;
 #endif
-        else if (a == "--pend-max") { P.pend_max = atoi(need("--pend-max"));
-                                      pend_set = true; }
+        else if (a == "--pend-max") {         // round 14: gone
+            need("--pend-max");
+            fprintf(stderr, "note: --pend-max is ignored: since round 14 the "
+                    "scan always waits for each interval's gcd\n");
+        }
         else if (a == "--hsnap-mb") P.hsnap_mb = atol(need("--hsnap-mb"));
+        else if (a == "--ckps-threshold")
+            P.ckps_from = strtoull(need("--ckps-threshold"), 0, 10);
+        else if (a == "--rebuild-from")
+            P.rebuild_from = strtoull(need("--rebuild-from"), 0, 10);
         else if (a == "--die-after-blocks")
             P.die_after_blocks = atol(need("--die-after-blocks"));
         else if (a == "--no-ec") g_ec.on = false;
@@ -4164,13 +4840,10 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         exit(1);
     }
     if (P.max_iv < 0) { fprintf(stderr, "need --intervals >= 1\n"); exit(1); }
-    if (gcd_threads <= 0) {
-        unsigned hc = std::thread::hardware_concurrency();
-        gcd_threads = hc > 2 ? (int)std::min(3u, hc - 1) : 1;
-        int pm = P.pend_max;
-        PL.default_threads(gcd_threads, pm);
-        if (!pend_set) P.pend_max = pm;
-    }
+    // One gcd at a time (round 14: no speculation), so one pool thread;
+    // --ecg-dup runs its two copies side by side on two.  The cores go to
+    // the threads inside each gcd instead (--gcd-mt, below).
+    if (gcd_threads <= 0) gcd_threads = g_ec.gcd_dup ? 2 : 1;
     PL.start();
 
 #ifdef HAVE_NTL
@@ -4310,10 +4983,6 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     if (g_eci.site != ECI_NONE)
         fprintf(stderr, "TEST MODE: will flip one bit (%s) at opportunity "
                 "%ld\n", eci_desc[g_eci.site], g_eci.at);
-    if (PL.has_gpu_gcd() && gcd_threads == 1 && P.pend_max == 1)
-        fprintf(stderr, "hint: with --gcd-threads 1, --pend-max 2 lets the "
-                "scan run one interval\nahead of the single GCD worker at "
-                "no extra CPU cost\n");
 #ifndef HAVE_NTL
     if (!allow_no_ntl) {
         fprintf(stderr,
@@ -4342,6 +5011,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     std::map<u64, u64> known;              // s -> degree known clear (lists)
     std::set<u64> list_resolved;           // resolved lines in the lists
     u64 n_out_of_range = 0;
+    std::vector<CkImport> imports;         // checkpoint files given as lists
     auto rhigh_of = [&](u64 sv) { return swan_applies(r, sv) ? r / 3 : r / 2; };
     auto in_ranges = [&](u64 sv) {
         if (ranges.empty()) return true;
@@ -4408,11 +5078,32 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             exit(1);
         }
         if (is_stdin && stream) continue;      // read as it arrives, below
+        CkImport ci;
+        if (!is_stdin && peek_ckpt(path, r, ci)) {
+            if (no_ckpt) {
+                fprintf(stderr, "%s is a checkpoint: not with --no-ckpt\n",
+                        path.c_str());
+                exit(1);
+            }
+            const u64 isv = ci.H.s;
+            if (!in_ranges(isv)) { n_out_of_range++; continue; }
+            // every degree below its interval is clear
+            const u64 ideg = std::max(ci.H.k_iv - 1, ci.H.skip);
+            imports.push_back(ci);         // copied below, after the results
+            auto it = known.find(isv);
+            if (it == known.end()) {
+                svs.push_back(isv);
+                known.emplace(isv, ideg);
+            } else if (ideg > it->second) {
+                it->second = ideg;
+            }
+            continue;
+        }
         FILE *f = is_stdin ? stdin : fopen(path.c_str(), "r");
         if (!f) { fprintf(stderr, "cannot open %s\n", path.c_str()); exit(1); }
-        char line[512];
+        LineReader rd;
         u64 ln = 0;
-        while (fgets(line, sizeof(line), f)) take_line(line, path.c_str(), ++ln);
+        while (const char *L = rd.next(f)) take_line(L, path.c_str(), ++ln);
         if (!is_stdin) fclose(f);
     }
     if (stream && !n_stdin) {
@@ -4460,8 +5151,8 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     {
         FILE *f = fopen(res_path.c_str(), "r");
         if (f) {
-            char line[512];
-            while (fgets(line, sizeof(line), f)) {
+            LineReader rd;
+            while (const char *line = rd.next(f)) {
                 u64 sv = 0, d = 0;
                 SLine k = parse_sline(line, sv, d);
                 if (!sv) continue;
@@ -4487,6 +5178,18 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                         "reached in %s\n", n_cont, res_path.c_str());
         }
     }
+    // checkpoint files given as lists: copied now, unless s is finished
+    for (const CkImport &ci : imports) {
+        if (done_s.count(ci.H.s) || list_resolved.count(ci.H.s)) {
+            fprintf(stderr, "%s: s=%" PRIu64 " is already finished%s%s; "
+                    "not copied\n", ci.path.c_str(), ci.H.s,
+                    done_s.count(ci.H.s) ? " in " : " (a list says so)",
+                    done_s.count(ci.H.s) ? res_path.c_str() : "");
+            continue;
+        }
+        import_ckpt(ci, out_prefix, r);
+    }
+
     // the degree each s is known clear to: its lines (or -u), the results
     auto skip_of = [&](u64 sv) {
         u64 k = 0;
@@ -4511,6 +5214,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         std::vector<u64> done_ck;
         for (u64 sv : svs) {
             std::string base = ckpt_base_for(out_prefix, r, sv);
+            std::string sbase = ckps_base_for(out_prefix, r, sv);
             CkptHdr H;
             if (done_s.count(sv) || list_resolved.count(sv)) {
                 // finished, yet a checkpoint is here (left by a crash
@@ -4519,7 +5223,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                 FineHdr FH;
                 if (read_ckpt_hdr(base, H) != 0 ||
                     read_ckpt_hdr(base + ".1", H) != 0 ||
-                    read_fine_hdr(base, FH))
+                    read_fine_hdr(base, FH) ||
+                    read_ckps_hdr(sbase, H) != 0 ||
+                    read_ckps_hdr(sbase + ".1", H) != 0)
                     done_ck.push_back(sv);
                 continue;
             }
@@ -4541,23 +5247,38 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                             "earlier round (format 1); ignored\n",
                             base.c_str());
             }
+            // round 14: else a small checkpoint
+            bool have_small = false;
+            for (int g = 0; g < 3 && !have && !have_small; g++) {
+                int rc = read_ckps_hdr(sbase + sfx[g], H);
+                if (rc == 1 && H.r == r && H.s == sv && H.skip <= sk)
+                    have_small = true;
+                else if (rc == 1 && g == 0)
+                    fprintf(stderr, "note: %s assumes no factor of degree <= %"
+                            PRIu64 ", more than the %" PRIu64 " known now; "
+                            "ignored\n", sbase.c_str(), H.skip, sk);
+                else if (rc == -1 && g == 0)
+                    fprintf(stderr, "note: %s is unreadable; ignored\n",
+                            sbase.c_str());
+            }
             FineHdr FH;
             bool fine = read_fine_hdr(base, FH) && FH.r == r && FH.s == sv &&
                         FH.skip <= sk;
-            if (have || fine) resumable.push_back(sv);
-            if (have && !ck_tune_s && H.tune.valid) {
+            if (have || fine || have_small) resumable.push_back(sv);
+            if ((have || have_small) && !ck_tune_s && H.tune.valid) {
                 ck_tune = H.tune;
                 ck_tune_s = sv;
             }
         }
-        auto list_note = [](const char *what, const std::vector<u64> &v) {
+        // the files, by name (Gord's TESTPLAN_R9 step 6)
+        auto list_note = [&](const char *what, const std::vector<u64> &v) {
             char b[160];
             snprintf(b, sizeof b, "%zu checkpoint(s) %s:", v.size(), what);
             std::string n = b;
             int k = 0;
             for (u64 sv : v) {
                 if (++k > 12) { n += " ..."; break; }
-                n += " " + std::to_string(sv);
+                n += " " + ckpt_files_of(out_prefix, r, sv);
             }
             return n;
         };
@@ -4722,10 +5443,13 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     } else {
         fprintf(stderr, "interval schedule: linear (q += %ld)\n", P.q0);
     }
-    fprintf(stderr, "r=%" PRIu64 " %s m=%d gcd-threads=%d pend-max=%d%s%s%s\n",
+    fprintf(stderr, "r=%" PRIu64 " %s m=%d gcd-mt=%d%s%s%s%s\n",
             r, P.skip == (u64)-1 ? "(degrees from the lines)"
                                  : ("-u " + std::to_string(P.skip)).c_str(),
-            m, gcd_threads, P.pend_max, P.zq ? " -z" : "", P.Zq ? " -Z" : "",
+            m, gcd_mt > 0 ? gcd_mt : 1,
+            gcd_threads > 1 ? (" gcd-threads=" +
+                               std::to_string(gcd_threads)).c_str() : "",
+            P.zq ? " -z" : "", P.Zq ? " -Z" : "",
             workers > 1 ? (" workers=" + std::to_string(workers)).c_str() : "");
 
     struct sigaction sa;
@@ -4780,6 +5504,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             G.fini();                      // the workers have their copies
             bool fatal = false, stopped = false;
             int alive = workers;
+            bool iofail = false;
             auto reap = [&](bool block) {
                 int st;
                 pid_t pid;
@@ -4787,14 +5512,15 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                        (pid = waitpid(-1, &st, block ? 0 : WNOHANG)) > 0) {
                     alive--;
                     if (WIFEXITED(st) && WEXITSTATUS(st) == 3) fatal = true;
+                    else if (WIFEXITED(st) && WEXITSTATUS(st) == 1)
+                        fatal = iofail = true;     // cannot write results
                     else if (!WIFEXITED(st) || WEXITSTATUS(st) != 0)
                         fprintf(stderr, "worker process %d ended abnormally "
                                 "(status %d)\n", (int)pid, st);
                 }
             };
             u64 sv, sk;
-            int rc;
-            while (!fatal && (rc = next_item(sv, sk)) == 1) {
+            while (!fatal && next_item(sv, sk) == 1) {
                 WorkRec rec = {sv, sk};
                 for (;;) {
                     if (send(sp[0], &rec, sizeof rec, MSG_NOSIGNAL) ==
@@ -4820,14 +5546,17 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                     WS->prim.load() ? (", " + std::to_string(WS->prim.load()) +
                                        (mersenne_exponent(r) ? " primitive"
                                         : " irreducible")).c_str() : "");
-            if (fatal)
+            if (iofail)
+                fprintf(stderr, "*** a worker could not write its results "
+                        "(see its message above) ***\n");
+            else if (fatal)
                 fprintf(stderr, "*** a worker stopped on a PERSISTENT FAULT "
                         "(exit status 3): see its message above and %s ***\n",
                         g_ec.log_path.c_str());
             if (!kept_note.empty()) fprintf(stderr, "NOTE: %s\n", kept_note.c_str());
             if (!done_note.empty()) fprintf(stderr, "NOTE: %s\n", done_note.c_str());
             unlock_prefix();
-            return fatal ? 3 : 0;
+            return iofail ? 1 : fatal ? 3 : 0;
         }
     }
 
@@ -4840,7 +5569,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     g_keep_bits = r + 1;
     u64 gseq = 0, n_found = 0, n_u = 0, n_prim = 0;
 
-    bool interrupted = false, ec_fatal = false;
+    bool interrupted = false, ec_fatal = false, write_fail = false;
     u64 ec_fatal_s = 0;
     int last_mb_note = 0;
     u64 last_mb_k0 = 0;
@@ -4851,34 +5580,42 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         Ps.skip = sk;
         Ps.ckpt_base = no_ckpt ? std::string()
                                : ckpt_base_for(out_prefix, r, sv);
+        Ps.ckps_base = no_ckpt ? std::string()
+                               : ckps_base_for(out_prefix, r, sv);
         if (Ps.skip != P.skip && P.verbose)
             printf("(s=%" PRIu64 " is known to have no factor of degree <= %"
                    PRIu64 ")\n", sv, Ps.skip);
         ResumeState RS;
         int m_s = m;
         if (!no_ckpt) {
-            RS.valid = load_ckpt(Ps.ckpt_base, RS.H, RS.h, RS.a) &&
-                       RS.H.r == r && RS.H.s == sv && RS.H.skip <= Ps.skip &&
-                       RS.H.nw == (u64)G.nw && RS.H.m >= 2 && RS.H.m <= 64;
+            load_resume(RS, Ps, r, sv, G.nw, 0);
             FineHdr FH;
-            if (RS.valid) m_s = (int)RS.H.m;
-            else if (read_fine_hdr(Ps.ckpt_base, FH) && FH.r == r &&
-                     FH.s == sv && FH.skip <= Ps.skip && FH.nw == (u64)G.nw)
-                m_s = (int)FH.m;
+            const bool fine = read_fine_hdr(Ps.ckpt_base, FH) && FH.r == r &&
+                              FH.s == sv && FH.skip <= Ps.skip &&
+                              FH.nw == (u64)G.nw;
+            if (RS.valid && !RS.small) m_s = (int)RS.H.m;
+            else if (fine) m_s = (int)FH.m;
             if (m_s != m)
                 fprintf(stderr, "note: s=%" PRIu64 " resumes with the "
                         "checkpoint's m=%d (this run's m is %d)\n", sv, m_s,
                         m);
+            if (RS.valid && RS.small && !fine)
+                fprintf(stderr, "note: s=%" PRIu64 " resumes from %s at "
+                        "degree %" PRIu64 ": the h-table is rebuilt there "
+                        "first\n", sv, Ps.ckps_base.c_str(),
+                        RS.H.k_iv + RS.H.blk * RS.H.m);
         }
         if (m_s == m && !RS.valid && !want_m) {
             int mb = maxd_block_size(Ps, r, sv, m);
             if (mb != m) {
                 u64 k0 = Ps.skip + 1, L = P.maxd - k0 + 1;
                 if (mb != last_mb_note || k0 != last_mb_k0) {
+                    const u64 e1 = k0 + (L + mb - 1) / mb * mb - 1;
                     fprintf(stderr, "block size %d instead of %d for the scan "
-                            "%" PRIu64 "..%" PRIu64 " (one interval): %" PRIu64
-                            " blocks end at --maxd exactly (m=%d: at %" PRIu64
-                            ")\n", mb, m, k0, P.maxd, (L + mb - 1) / mb, m,
+                            "%" PRIu64 "..%" PRIu64 ": %" PRIu64 " blocks end "
+                            "at %" PRIu64 "%s (m=%d: at %" PRIu64 ")\n", mb,
+                            m, k0, P.maxd, (L + mb - 1) / mb, e1,
+                            e1 == P.maxd ? " = --maxd" : "", m,
                             k0 + (L + m - 1) / m * m - 1);
                     last_mb_note = mb;
                     last_mb_k0 = k0;
@@ -4892,48 +5629,59 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         if (o.kind == ScanOut::INTERRUPTED) return 1;
         if (o.kind == ScanOut::EC_FATAL) { ec_fatal_s = sv; return 2; }
         char buf[256];
+        std::string line;
         switch (o.kind) {
         case ScanOut::FOUND:
             snprintf(buf, sizeof(buf), "%" PRIu64 " %" PRIu64 " p", sv, o.d);
-            fprintf(rf, "%s%s\n", buf, o.hex.c_str());
-            printf("%s%s\n", buf, o.hex.c_str());
-            n_found++;
-            if (WS) WS->found++;
+            line = buf + o.hex + "\n";
             break;
         case ScanOut::GAVE_UP:         // round 12: with the degree reached
-            fprintf(rf, "%" PRIu64 " u%" PRIu64 "\n", sv, o.cleared);
-            printf("%" PRIu64 " u%" PRIu64 "\n", sv, o.cleared);
-            n_u++;
-            if (WS) WS->u++;
+            snprintf(buf, sizeof(buf), "%" PRIu64 " u%" PRIu64 "\n", sv,
+                     o.cleared);
+            line = buf;
             break;
-        case ScanOut::PRIMITIVE: {
-            const bool prim = mersenne_exponent(r);
-            const char *w = prim ? "primitive" : "irreducible";
-            fprintf(rf, "%" PRIu64 " %s\n", sv, w);
-            printf("%" PRIu64 " %s\n", sv, w);
-            fprintf(stderr, "\n*** %s TRINOMIAL CANDIDATE: s=%" PRIu64
-                    " -- verify independently (irred)! ***\n\n",
-                    prim ? "PRIMITIVE" : "IRREDUCIBLE", sv);
-            n_prim++;
-            if (WS) WS->prim++;
+        case ScanOut::PRIMITIVE:
+            snprintf(buf, sizeof(buf), "%" PRIu64 " %s\n", sv,
+                     mersenne_exponent(r) ? "primitive" : "irreducible");
+            line = buf;
             break;
-        }
         case ScanOut::RANGE:
-            fprintf(rf, "%" PRIu64 " r%" PRIu64 "-%" PRIu64 "\n", sv,
-                    o.rlo, o.rhi);
-            printf("%" PRIu64 " r%" PRIu64 "-%" PRIu64 "\n", sv, o.rlo,
-                   o.rhi);
-            if (WS) WS->range++;
+            snprintf(buf, sizeof(buf), "%" PRIu64 " r%" PRIu64 "-%" PRIu64
+                     "\n", sv, o.rlo, o.rhi);
+            line = buf;
             break;
         default: break;
         }
-        fflush(rf);
-        fsync(fileno(rf));
+        // Round 14: the result must be on disk before the checkpoints go
+        // (a full disk used to lose them), and goes out in one write() so
+        // that --workers sharing the file cannot interleave inside a line.
+        if (!append_result(rf, line)) {
+            fprintf(stderr, "%sERROR: cannot write the result of s=%" PRIu64
+                    " to %s (%s); stopping.  Its checkpoints are kept.\n",
+                    wtag.c_str(), sv, res_path.c_str(), strerror(errno));
+            return 3;
+        }
+        fputs(line.c_str(), stdout);
+        switch (o.kind) {
+        case ScanOut::FOUND: n_found++; if (WS) WS->found++; break;
+        case ScanOut::GAVE_UP: n_u++; if (WS) WS->u++; break;
+        case ScanOut::PRIMITIVE:
+            fprintf(stderr, "\n*** %s TRINOMIAL CANDIDATE: s=%" PRIu64
+                    " -- verify independently (irred)! ***\n\n",
+                    mersenne_exponent(r) ? "PRIMITIVE" : "IRREDUCIBLE", sv);
+            n_prim++;
+            if (WS) WS->prim++;
+            break;
+        case ScanOut::RANGE: if (WS) WS->range++; break;
+        default: break;
+        }
         fflush(stdout);
         done_s.insert(sv);
         // This s is on record.  Its checkpoints (up to three generations of
-        // ~0.5 GB each at r=136279841) are of no further use.
+        // ~0.5 GB each at r=136279841, and the small ones) are of no
+        // further use.
         remove_ckpts(Ps.ckpt_base);
+        remove_ckpts(Ps.ckps_base);
         remove_fine(Ps.ckpt_base);
         if (P.verbose)
             printf("== s=%" PRIu64 " done in %.1f s (%" PRIu64
@@ -4952,6 +5700,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             int st = run_s(rec.s, rec.skip);
             if (st == 1) { interrupted = true; break; }
             if (st == 2) { ec_fatal = true; break; }
+            if (st == 3) { write_fail = true; break; }
         }
     } else {
         u64 sv, sk;
@@ -4960,6 +5709,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             int st = run_s(sv, sk);
             if (st == 1) { interrupted = true; break; }
             if (st == 2) { ec_fatal = true; break; }
+            if (st == 3) { write_fail = true; break; }
         }
         if (rc == -2) interrupted = true;
     }
@@ -5024,9 +5774,15 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         unlock_prefix();
         std::_Exit(3);
     }
+    if (write_fail) {
+        fflush(nullptr);
+        pool.stop_nowait();
+        unlock_prefix();
+        std::_Exit(1);
+    }
     if (interrupted) {
         fprintf(stderr, "%sinterrupted: %" PRIu64 " found, %" PRIu64
-                " u; exiting (in-flight GCDs abandoned)\n", wtag.c_str(),
+                " u; exiting\n", wtag.c_str(),
                 n_found, n_u);
         if (!kept_note.empty() && !g_worker)
             fprintf(stderr, "NOTE: %s\n", kept_note.c_str());

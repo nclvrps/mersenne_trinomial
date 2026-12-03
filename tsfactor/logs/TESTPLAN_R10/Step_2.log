@@ -1,0 +1,228 @@
+$ make regress
+cd ../tests && ./ts_regress.sh ../tsfactor/tsfactor_cpu
+r=3217: 92 reference results (--no-ec)
+  noec      identical
+  ec        identical  961 blocks and 265 h-table chain windows verified
+  chain     identical  755 blocks and 290 h-table chain windows verified
+  chainold  identical  764 blocks and 296 h-table chain windows verified
+  ecw1      identical  745 blocks and 879 h-table chain windows verified
+  xgcd      identical  962 blocks and 268 h-table chain windows verified
+  ntl       identical  796 blocks and 285 h-table chain windows verified
+  dup       identical  793 blocks and 283 h-table chain windows verified
+  gpugcd    skipped (CPU build)
+  opt       identical  776 blocks and 273 h-table chain windows verified
+  linear    identical  704 blocks and 301 h-table chain windows verified
+  mt        identical  738 blocks and 292 h-table chain windows verified
+  rebuild   identical  751 blocks and 294 h-table chain windows verified
+r=4423: 121 reference results (--no-ec)
+  noec      identical
+  ec        identical  1324 blocks and 343 h-table chain windows verified
+  chain     identical  1020 blocks and 373 h-table chain windows verified
+  chainold  identical  1054 blocks and 372 h-table chain windows verified
+  ecw1      identical  1019 blocks and 1189 h-table chain windows verified
+  xgcd      identical  1374 blocks and 356 h-table chain windows verified
+  ntl       identical  1148 blocks and 368 h-table chain windows verified
+  dup       identical  1165 blocks and 368 h-table chain windows verified
+  gpugcd    skipped (CPU build)
+  opt       identical  1048 blocks and 364 h-table chain windows verified
+  linear    identical  963 blocks and 402 h-table chain windows verified
+  mt        identical  1028 blocks and 374 h-table chain windows verified
+  rebuild   identical  1032 blocks and 374 h-table chain windows verified
+r=9689: 81 reference results (--no-ec)
+  noec      identical
+  ec        identical  1244 blocks and 307 h-table chain windows verified
+  chain     identical  902 blocks and 291 h-table chain windows verified
+  chainold  identical  915 blocks and 286 h-table chain windows verified
+  ecw1      identical  895 blocks and 1015 h-table chain windows verified
+  xgcd      identical  1208 blocks and 302 h-table chain windows verified
+  ntl       identical  1006 blocks and 254 h-table chain windows verified
+  dup       identical  1027 blocks and 251 h-table chain windows verified
+  gpugcd    skipped (CPU build)
+  opt       identical  880 blocks and 280 h-table chain windows verified
+  linear    identical  781 blocks and 300 h-table chain windows verified
+  mt        identical  877 blocks and 285 h-table chain windows verified
+  rebuild   identical  897 blocks and 290 h-table chain windows verified
+TSFACTOR_ARGS: options taken from the environment, results identical
+  --ec-fault h:40      injected, caught (EC FAIL [h-table chain]), results identical
+  --ec-fault hmid:25   injected, caught (EC FAIL [h-table chain]), results identical
+  --ec-fault t:60      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault red:33    injected, caught (EC FAIL [reduction mod T]), results identical
+  --ec-fault a:17      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault c:21      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault init:2    injected, caught (EC FAIL [h-table initialisation]), results identical
+  --ec-fault idle:4    injected, caught (EC FAIL [idle h-table]), results identical
+  --ec-fault xferh:2   injected, caught (re-read), results identical
+  --ec-fault xfera:5   injected, caught (re-read), results identical
+  --ec-fault snap:2    injected into state that was never read again: harmless
+  --ec-fault rby:1     injected, caught (EC FAIL [h-table initialisation]), results identical
+  --ec-fault rbt:3     injected, caught (EC FAIL [h-table initialisation]), results identical
+  the same kind of flip with --no-ec (4 runs): 0 gave wrong results, silently
+  persistent fault: exit status 3, no wrong line written
+interrupt/resume: stopped 3 times, 1 mid-interval resume(s) from checkpoint, results identical, no checkpoint file left behind
+fault after a resume: detected, results identical
+
+ts_regress: all PASS
+cd ../tests && ./ts_ckpt10.sh ../tsfactor/tsfactor_cpu
+survivors used: 105 170 188
+interrupted s=105: checkpoint a_r9689_s105.ckpt
+a list without s=105: the other two done, its checkpoint kept and reported
+the set-aside s=105 resumed later: results identical, no checkpoint left
+a checkpoint of s=105, already finished: ignored, kept, noted twice
+two interrupted survivors resumed by one run (first), results identical
+tuning: timed at a fresh start, taken from the checkpoint on resume, timed again with --retune
+schedule: [schedule costs from the checkpoint: gcd 0.00128 s, 0.00527 ms/degree: G 242 degrees]
+lock: a second run with the same --out refuses (status 1)
+ts_ckpt10: all PASS
+cd ../tests && ./ts_lines.sh ../tsfactor/tsfactor_cpu
+reference: 121 results
+stage 1 (--maxd 60): 110 factors, 11 "s uD" lines, all consistent
+stage 2 (list = stage 1's results, no -u): s=54 began at 61, stage 1 + 2 == reference
+two lists (survivors + stage 1's results, -u 5): the same as stage 2
+"s u30" with -u 50: begins at 31 (the line's own degree)
+refused: plain lines without -u, and the old "s u D" form
+--range 100-400 --range 2000-2100: 87 results, as in the reference
+--intervals 1: 16 give-ups at the end of their first interval, consistent; the rerun has nothing to do
+one --out for both stages: continued from the degrees reached, final lines == reference
+stage 1 rerun with the same --maxd: nothing to do
+-z: 11 give-ups, each "s u59"
+stream mode, pipe with a 3 s pause: all 121 results, ended by the writer closing
+stream mode, idle writer: stopped after --stdin-timeout 3 with the first 10 results (9 s; the writer then sleeps on)
+stream mode, a file that grows after 3 s: all results
+--workers 3: results == reference, one results file, the rerun has nothing to do; --workers 2 in stream mode too
+refused: a line that is not a survivor line, and one clear past the scan's end
+a 3 MB result line: one line in a list, in stream mode and in the results file
+ts_lines: all PASS
+cd ../tests && ./ts_ckps.sh ../tsfactor/tsfactor_cpu
+survivors used: 84 105 170
+interrupted s=84: a_r9689_s84.ckpt 8920 bytes, a_r9689_s84.ckps 1624 bytes
+resumed from the small checkpoint alone, at m=4 (written at m=6): result identical, no checkpoint left
+--rebuild-from 1 (every table rebuilt): 81 results identical
+"105 u1807": table rebuilt at degree 1808, result identical
+alice's .ckps given to bob as a list: copied, resumed at m=5; bob interrupted and the same command again: his own checkpoint resumed, nothing copied; result identical; alice's file untouched
+the same command once bob has finished: not copied, nothing left behind
+refused when the receiving --out has an older checkpoint of that s
+--ckps-threshold 100000: no small checkpoint below that degree
+--ec-fault rby:1: injected, caught (EC FAIL [h-table initialisation]), result identical
+--ec-fault rby:40: injected, caught (EC FAIL [h-table initialisation]), result identical
+--ec-fault rbt:1: injected, caught (EC FAIL [h-table initialisation]), result identical
+ts_ckps: all PASS
+
+
+$ ./ts_regress.sh ../tsfactor/tsfactor_gpu
+r=3217: 92 reference results (--no-ec)
+  noec      identical
+  ec        identical  541 blocks and 572 h-table chain windows verified
+  chain     identical  541 blocks and 572 h-table chain windows verified
+  chainold  identical  541 blocks and 568 h-table chain windows verified
+  ecw1      identical  541 blocks and 826 h-table chain windows verified
+  xgcd      identical  541 blocks and 572 h-table chain windows verified
+  ntl       identical  541 blocks and 572 h-table chain windows verified
+  dup       identical  541 blocks and 572 h-table chain windows verified
+  gpugcd    identical  702 blocks and 318 h-table chain windows verified
+  opt       identical  776 blocks and 273 h-table chain windows verified
+  linear    identical  704 blocks and 301 h-table chain windows verified
+  mt        identical  541 blocks and 572 h-table chain windows verified
+  rebuild   identical  541 blocks and 572 h-table chain windows verified
+r=4423: 121 reference results (--no-ec)
+  noec      identical
+  ec        identical  751 blocks and 772 h-table chain windows verified
+  chain     identical  751 blocks and 780 h-table chain windows verified
+  chainold  identical  753 blocks and 770 h-table chain windows verified
+  ecw1      identical  751 blocks and 1140 h-table chain windows verified
+  xgcd      identical  751 blocks and 772 h-table chain windows verified
+  ntl       identical  751 blocks and 780 h-table chain windows verified
+  dup       identical  751 blocks and 780 h-table chain windows verified
+  gpugcd    identical  1221 blocks and 366 h-table chain windows verified
+  opt       identical  1048 blocks and 364 h-table chain windows verified
+  linear    identical  963 blocks and 402 h-table chain windows verified
+  mt        identical  751 blocks and 780 h-table chain windows verified
+  rebuild   identical  751 blocks and 780 h-table chain windows verified
+r=9689: 81 reference results (--no-ec)
+  noec      identical
+  ec        identical  727 blocks and 382 h-table chain windows verified
+  chain     identical  659 blocks and 608 h-table chain windows verified
+  chainold  identical  659 blocks and 608 h-table chain windows verified
+  ecw1      identical  658 blocks and 958 h-table chain windows verified
+  xgcd      identical  706 blocks and 456 h-table chain windows verified
+  ntl       identical  661 blocks and 562 h-table chain windows verified
+  dup       identical  718 blocks and 395 h-table chain windows verified
+  gpugcd    identical  1202 blocks and 286 h-table chain windows verified
+  opt       identical  880 blocks and 280 h-table chain windows verified
+  linear    identical  781 blocks and 300 h-table chain windows verified
+  mt        identical  659 blocks and 608 h-table chain windows verified
+  rebuild   identical  659 blocks and 608 h-table chain windows verified
+TSFACTOR_ARGS: options taken from the environment, results identical
+  --ec-fault h:40      injected, caught (EC FAIL [h-table chain]), results identical
+  --ec-fault hmid:25   injected, caught (EC FAIL [h-table chain]), results identical
+  --ec-fault t:60      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault red:33    injected, caught (EC FAIL [reduction mod T]), results identical
+  --ec-fault a:17      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault c:21      injected, caught (EC FAIL [A*C product / Horner]), results identical
+  --ec-fault init:2    injected, caught (EC FAIL [h-table initialisation]), results identical
+  --ec-fault idle:4    injected, caught (EC FAIL [idle h-table]), results identical
+  --ec-fault xferh:2   injected, caught (re-read), results identical
+  --ec-fault xfera:5   injected, caught (re-read), results identical
+  --ec-fault snap:2    injected into state that was never read again: harmless
+  --ec-fault rby:1     injected, caught (EC FAIL [h-table initialisation]), results identical
+  --ec-fault rbt:3     injected, caught (EC FAIL [h-table initialisation]), results identical
+  the same kind of flip with --no-ec (4 runs): 0 gave wrong results, silently
+  persistent fault: exit status 3, no wrong line written
+interrupt/resume: stopped 3 times, 1 mid-interval resume(s) from checkpoint, results identical, no checkpoint file left behind
+fault after a resume: detected, results identical
+
+ts_regress: all PASS
+
+
+$ ./ts_ckpt10.sh ../tsfactor/tsfactor_gpu ../tsfactor/tsfactor_cpu
+survivors used: 105 170 188
+interrupted s=105: checkpoint a_r9689_s105.ckpt
+a list without s=105: the other two done, its checkpoint kept and reported
+the set-aside s=105 resumed later: results identical, no checkpoint left
+a checkpoint of s=105, already finished: ignored, kept, noted twice
+two interrupted survivors resumed by one run (first), results identical
+tuning: timed at a fresh start, taken from the checkpoint on resume, timed again with --retune
+schedule: [schedule costs from the checkpoint: gcd 0.00131 s, 0.239 ms/degree: G 5 degrees]
+lock: a second run with the same --out refuses (status 1)
+cross-build resume: tsfactor_gpu -> tsfactor_cpu: tuned again, state carried over, results identical
+ts_ckpt10: all PASS
+
+
+$ ./ts_lines.sh ../tsfactor/tsfactor_gpu
+reference: 121 results
+stage 1 (--maxd 60): 110 factors, 11 "s uD" lines, all consistent
+stage 2 (list = stage 1's results, no -u): s=54 began at 62, stage 1 + 2 == reference
+two lists (survivors + stage 1's results, -u 5): the same as stage 2
+"s u30" with -u 50: begins at 31 (the line's own degree)
+refused: plain lines without -u, and the old "s u D" form
+--range 100-400 --range 2000-2100: 87 results, as in the reference
+--intervals 1: 50 give-ups at the end of their first interval, consistent; the rerun has nothing to do
+one --out for both stages: continued from the degrees reached, final lines == reference
+stage 1 rerun with the same --maxd: nothing to do
+-z: 11 give-ups, each "s u59"
+stream mode, pipe with a 3 s pause: all 121 results, ended by the writer closing
+stream mode, idle writer: stopped after --stdin-timeout 3 with the first 10 results (9 s; the writer then sleeps on)
+stream mode, a file that grows after 3 s: all results
+--workers: refused by the GPU build, as intended
+refused: a line that is not a survivor line, and one clear past the scan's end
+a 3 MB result line: one line in a list, in stream mode and in the results file
+ts_lines: all PASS
+
+
+$ ./ts_ckps.sh ../tsfactor/tsfactor_gpu ../tsfactor/tsfactor_cpu
+survivors used: 84 105 170
+interrupted s=84: a_r9689_s84.ckpt 8920 bytes, a_r9689_s84.ckps 1624 bytes
+resumed from the small checkpoint alone, at m=4 (written at m=6): result identical, no checkpoint left
+--rebuild-from 1 (every table rebuilt): 81 results identical
+"105 u1807": table rebuilt at degree 1808, result identical
+alice's .ckps given to bob as a list: copied, resumed at m=5; bob interrupted and the same command again: his own checkpoint resumed, nothing copied; result identical; alice's file untouched
+the same command once bob has finished: not copied, nothing left behind
+refused when the receiving --out has an older checkpoint of that s
+--ckps-threshold 100000: no small checkpoint below that degree
+--ec-fault rby:1: injected, caught (EC FAIL [h-table initialisation]), result identical
+--ec-fault rby:40: injected, caught (EC FAIL [h-table initialisation]), result identical
+--ec-fault rbt:1: injected, caught (EC FAIL [h-table initialisation]), result identical
+a small checkpoint of tsfactor_gpu resumed by tsfactor_cpu at m=4: result identical
+ts_ckps: all PASS
+
+
+$ cd ../tsfactor

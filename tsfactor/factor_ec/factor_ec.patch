@@ -13,7 +13,7 @@
     This program is free software; you can redistribute it and/or modify it
     under the terms of the GNU General Public License as published by the
     Free Software Foundation; either version 3 of the License, or (at your
-@@ -19,9 +22,19 @@
+@@ -19,9 +22,22 @@
     02111-1307, USA.
  */
  
@@ -25,16 +25,19 @@
 +        only on r computed once, vectorisable reduce loop, simpler
 +        interleave); the -Z option; no segmentation fault in
 +        get_certificate when the trinomial is primitive (also fixed in 2.02)
++  3.02  -h, --help, -? print the usage (exit status 0)
++  3.03  --version
++  3.04  --version prints its one line only (no banner before it)
 +*/
 +
  /* Finds smallest irreducible factor of trinomial over GF(2) */
  
 -#define GF2X_FACTOR_VERSION 2.01
-+#define GF2X_FACTOR_VERSION 3.03
++#define GF2X_FACTOR_VERSION 3.04
  
  #include <stdio.h>
  #include <stdlib.h>
-@@ -43,369 +56,491 @@
+@@ -43,369 +59,491 @@
  
  NTL_CLIENT
  
@@ -726,11 +729,16 @@
 -    t = (t | t<<4) & c3;
 -    w = (w | w<<4) & c3;
 -    v = (v | v<<4) & c3;
- 
+-
 -    u = (u | u<<2) & c4;
 -    t = (t | t<<2) & c4;
 -    w = (w | w<<2) & c4;
 -    v = (v | v<<2) & c4;
+ 
+-    u += u & c5;
+-    t += t & c5;
+-    w += w & c5;
+-    v += v & c5;
 +void fastsqr_old(GF2X& b, GF2X& a, _ntl_ulong r, _ntl_ulong s,
 +        const SqrConstR& cr)
 +    /* Returns b = a*a mod (x^r + x^s + 1)
@@ -775,18 +783,11 @@
 +#error "fastsqr_old: only 64-bit supported in this version"
 +#endif
  
--    u += u & c5;
--    t += t & c5;
--    w += w & c5;
--    v += v & c5;
-+    assert(r & 1);
-+    assert(s & 1);
- 
 -    bp[2*j+1] = u | (w << 1);
 -    bp[2*j]   = t | (v << 1);
 -    }
-+    // Per-s quantities
-+    const SqrConstS cs = make_sqr_const_s(r, s, cr);
++    assert(r & 1);
++    assert(s & 1);
  
 -  bp[smax+1] = 0;				/* Clear high words of b */
 -  bp[smax] = 0;					/* Note: smax = q1 + 1 */
@@ -794,7 +795,9 @@
 -  b.normalize(); 	     			/* Normalize output */
 -  return;
 -  }
--
++    // Per-s quantities
++    const SqrConstS cs = make_sqr_const_s(r, s, cr);
+ 
 -#endif
 +    // Ensure a has smax words, zero-padding if needed
 +    long sa = a.xrep.length();
@@ -845,7 +848,7 @@
  
  void
  print_gf2x (GF2X& a)
-@@ -542,12 +677,12 @@
+@@ -542,12 +680,12 @@
  #endif
  
  void
@@ -860,7 +863,7 @@
    a = copy_a;
    fastsqr_pdep (c, a, r, s);
    if (b != c)
-@@ -560,9 +695,10 @@
+@@ -560,9 +698,10 @@
      }
  #else
  #ifdef GF2X_HAVE_BMI2_SUPPORT
@@ -872,7 +875,7 @@
  #endif
  #endif
  }
-@@ -712,7 +848,11 @@
+@@ -712,7 +851,11 @@
  _ntl_ulong
  get_certificate (GF2X a)
  {
@@ -885,7 +888,7 @@
  }
  
  void
-@@ -732,6 +872,27 @@
+@@ -732,6 +875,27 @@
     GF2X t;
     mul_gen(t, a, b);
  
@@ -913,7 +916,7 @@
     if ((r&s&1) && (s > BITS_PER_LONG2) && ((r-s) > BITS_PER_LONG2))
       {
         fastrem(t, r, s);
-@@ -739,6 +900,25 @@
+@@ -739,6 +903,25 @@
       }
     else
       rem(c, t, F);        // This is slow if s > r/2
@@ -939,7 +942,7 @@
  }
  
  void fastmulbyxmod (GF2X& c, const GF2X& a, _ntl_ulong r, _ntl_ulong s)
-@@ -772,8 +952,67 @@
+@@ -772,8 +955,67 @@
      hold[i] = h[i];
  }
  
@@ -1008,7 +1011,7 @@
  
  /* initialize h[j] to sum ((x^(2^k))^s, 0 <= s < 2^m, hw(s)=j+1),
     for 0 <= j < m */
-@@ -802,7 +1041,7 @@
+@@ -802,7 +1044,7 @@
  	    {
  	     if (usefs)
  	       {
@@ -1017,7 +1020,7 @@
  	       h[i-1] = htemp;
  	       }
  	     else
-@@ -820,12 +1059,12 @@
+@@ -820,12 +1062,12 @@
        {
        for (i = 0; i < k/2; i++)
          {
@@ -1033,7 +1036,7 @@
          h[j] = htemp;	// copy result
          }
        }
-@@ -836,7 +1075,7 @@
+@@ -836,7 +1078,7 @@
  }
  
  void
@@ -1042,7 +1045,7 @@
  {
    fprintf (stderr, "Usage: factor [options] r\n");
    fprintf (stderr, "Options:\n");
-@@ -858,10 +1097,24 @@
+@@ -858,10 +1100,24 @@
    fprintf (stderr, "   -v      - verbose\n");
    fprintf (stderr, "   -z q1   - output 'u' if number of blocks of length m would be > q1\n");
    fprintf (stderr, "             (default is 'infinity')\n");
@@ -1068,7 +1071,7 @@
  }
  
  /* a <- C[0] * C[1] * ... * C[z-1] mod F := (x^r+x^s+1) */
-@@ -888,6 +1141,7 @@
+@@ -888,6 +1144,7 @@
    long r; /* degree of trinomials */
    long maxd = LONG_MAX; /* skip degrees > maxd */
    long m = 0, k0 = 0, b0 = 2, q0 = 4, q1 = 0;
@@ -1076,7 +1079,21 @@
    long skipd = 0, fineDDFtol;
    double f = 1.0; /* scaling factor, default 1.0 */
    long s0 = 1, s1 = 1;
-@@ -903,10 +1157,19 @@
+@@ -896,6 +1153,13 @@
+ 
+   int mt = 1;
+ 
++  /* --version alone prints one line and nothing else (3.04) */
++  if (argc == 2 && strcmp (argv[1], "--version") == 0)
++    {
++      printf ("factor_ec %1.2f\n", GF2X_FACTOR_VERSION);
++      return 0;
++    }
++
+   /* print whole command line */
+   for (int i = 0; i < argc; i++)
+     fprintf (stderr, "%s ", argv[i]);
+@@ -903,10 +1167,19 @@
  
    fprintf (stderr, "This is factor version %1.2f\n", GF2X_FACTOR_VERSION);
    fprintf (stderr, "based on NTL version %s\n", NTL_VERSION);
@@ -1097,7 +1114,7 @@
          {
            verbose ++;
            argc --;
-@@ -956,6 +1219,14 @@
+@@ -956,6 +1229,14 @@
        else if (argc > 2 && strcmp (argv[1], "-z") == 0)
          {
            q1 = atoi (argv[2]);
@@ -1112,7 +1129,7 @@
            argv += 2;
            argc -= 2;
          }
-@@ -989,6 +1260,59 @@
+@@ -989,6 +1270,59 @@
            argv += 2;
            argc -= 2;
          }
@@ -1172,7 +1189,7 @@
        else
          {
            fprintf (stderr, "Error, invalid option: %s\n", argv[1]);
-@@ -999,7 +1323,17 @@
+@@ -999,7 +1333,17 @@
    if (argc != 2)
      usage ();
  
@@ -1191,7 +1208,7 @@
  
    if (r < 2)
      {
-@@ -1007,6 +1341,8 @@
+@@ -1007,6 +1351,8 @@
        exit (1);
      }
  
@@ -1200,7 +1217,7 @@
    /* check s0 and s1 */
    assert (0 < s0 && s0 < r);
    assert (0 < s1 && s1 <= r);
-@@ -1069,7 +1405,12 @@
+@@ -1069,7 +1415,12 @@
        printf ("Using block size of m=%ld\n", m);
        printf ("Start with q0=%ld block(s)\n", q0);
        if (q1 < r)
@@ -1214,7 +1231,7 @@
        printf ("Use fine DDF above %ld\n", fineDDFtol);
        fflush (stdout);
      }
-@@ -1121,7 +1462,7 @@
+@@ -1121,7 +1472,7 @@
  	  char *fact;
  	  double f0;
  	  int usefastsqr;
@@ -1223,7 +1240,7 @@
  
  	  fact = (char*) malloc ((2 + (r / 4)) * sizeof (char));
  
-@@ -1220,21 +1561,26 @@
+@@ -1220,21 +1571,26 @@
                }
  
  	    choose_m = 0;			// Only try once
@@ -1254,7 +1271,7 @@
  	          }
  	      }
  	    else
-@@ -1256,6 +1602,7 @@
+@@ -1256,6 +1612,7 @@
  	    mopt = 2*(long)((double)0.5*sqrt(timem/times) + (double)0.5);
  	    fprintf (stderr, "M %f msec, S %f msec, M/S %f, sqrt(M/S) %f\n",
  	      1000.0* timem, 1000.0*times, timem/times, sqrt(timem/times));
@@ -1262,7 +1279,7 @@
  	    fprintf (stderr, "Estimate of best m %ld\n", mopt);
   	    if ((mopt > 1) && (mopt <= 100))
   	      {
-@@ -1332,7 +1679,43 @@
+@@ -1332,7 +1689,43 @@
  		  if (k == k0 + 1)
  		    {
  		      st = GetTime ();
@@ -1307,7 +1324,7 @@
  		      if (verbose)
  			printf ("Exponentiation took %f\n", GetTime () - st);
  		    }
-@@ -1345,6 +1728,12 @@
+@@ -1345,6 +1738,12 @@
  		 	q = (long) (f0 * (double) q0 + (double) 0.5); // round
  		      else
  		        q = q + q0;		// linear increase if f = 1
@@ -1320,7 +1337,7 @@
  		      f0 = f * f0;
  		      k2 = k + q * m - 1;	// q blocks of size m
  		    }
-@@ -1374,7 +1763,7 @@
+@@ -1374,7 +1773,7 @@
                        fflush (stdout);
                      }
  
@@ -1329,7 +1346,7 @@
  		    {
  		    if (verbose)
  		      printf ("q > q1 so skipping further test\n");
-@@ -1387,6 +1776,32 @@
+@@ -1387,6 +1786,32 @@
  		    st = GetTime ();
  		    double wct = WctTime ();
  		    long i;
@@ -1362,7 +1379,7 @@
  		    /* we can't easily parallelize this loop since the h[j]
  		       are updated at each loop on i */
  		    GF2XVec C;
-@@ -1404,35 +1819,124 @@
+@@ -1404,35 +1829,124 @@
                          else
  			  {
  			    C[z] = 1; /* s_{0,m} = 1 */
@@ -1490,7 +1507,7 @@
  			  }
  		      }
  
-@@ -1450,6 +1954,26 @@
+@@ -1450,6 +1964,26 @@
  
  		    /* accumulate the C[z] values */
  		    accumulate (a, C, F, r, s);
@@ -1517,7 +1534,7 @@
                      st = GetTime () - st;
  
  		    if (verbose)
-@@ -1475,7 +1999,27 @@
+@@ -1475,7 +2009,27 @@
  			if (m == 1 && q == 1 && f == 0.0 && skipd == r-1)
  			  /* mimic irred */
  			  certificate = get_certificate (a);
@@ -1545,7 +1562,7 @@
                          if (verbose)
                            {
                              printf ("   gcd took %f\n", GetTime () - st);
-@@ -1571,6 +2115,27 @@
+@@ -1571,6 +2125,27 @@
  
    free (todo);
  

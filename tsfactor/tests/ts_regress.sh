@@ -79,14 +79,15 @@ noec      --no-ec
 ec
 chain     --gcd-finish-bits 256
 chainold  --gcd-finish-bits 256 --gcd-full-apply
-ecw1      --ecw 1 --pend-max 1 --gcd-finish-bits 256
+ecw1      --ecw 1 --gcd-finish-bits 256
 xgcd      --ecg-xgcd
 ntl       --gcd-ntl
 dup       --ecg-dup
 gpugcd    --gpu-gcd --gpu-gcd-min-bits 512 --gcd-finish-bits 256
-opt       --sched opt --sched-G 40 --eci0 --ect --pend-max 1
-linear    --sched linear --pend-max 2
+opt       --sched opt --sched-G 40 --eci0 --ect
+linear    --sched linear
 mt        --gcd-mt 3 --gcd-finish-bits 256
+rebuild   --rebuild-from 1 --gcd-finish-bits 256
 EOF
 done
 
@@ -107,10 +108,13 @@ caught() {   # detections + transfer re-reads + in-place repairs in NAME.err
     sed -n 's/^error checking: .* verified; \([0-9]*\) detection(s), [0-9]* restart(s), \([0-9]*\) in-place repair(s), \([0-9]*\) transfer re-read(s).*/\1 \2 \3/p' \
         "$W/$1.err" | awk '{print $1 + $2 + $3}'
 }
-for f in h:40 hmid:25 t:60 red:33 a:17 c:21 init:2 idle:4 xferh:2 xfera:5 snap:2; do
+for f in h:40 hmid:25 t:60 red:33 a:17 c:21 init:2 idle:4 xferh:2 xfera:5 snap:2 \
+         rby:1 rbt:3; do
     site=${f%%:*}
     name=fault_$site
-    run $name $C --pend-max 1 --ec-fault $f
+    extra=""
+    case $site in rb*) extra="--rebuild-from 1" ;; esac   # round 14
+    run $name $C $extra --ec-fault $f
     st=$?
     d=$(caught $name)
     inj=$(grep -c "EC INJECT" "$W/$name.err")
@@ -135,7 +139,7 @@ done
 # the same flip with checking off: shows the checker is what saved it
 wrong=0
 for n in 3 9 40 77; do
-    "$T" $C --pend-max 1 --ec-fault h:$n --no-ec --out "$W/unchk$n" \
+    "$T" $C --ec-fault h:$n --no-ec --out "$W/unchk$n" \
         > "$W/unchk$n.out" 2> "$W/unchk$n.err"
     cmp -s "$W/ref_$R.results.txt" "$W/unchk$n.results.txt" || wrong=$((wrong + 1))
 done
@@ -143,7 +147,7 @@ note "  the same kind of flip with --no-ec (4 runs): $wrong gave wrong results, 
 
 # ---- a persistent fault must stop with status 3 and no bogus result
 "$T" $R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2 \
-    --pend-max 1 --ec-fault h:-1 --out "$W/fatal" > "$W/fatal.out" 2> "$W/fatal.err"
+    --ec-fault h:-1 --out "$W/fatal" > "$W/fatal.out" 2> "$W/fatal.err"
 st=$?
 if [ $st -eq 3 ] && ! grep -v -x -f "$W/ref_$R.results.txt" "$W/fatal.results.txt" | grep -q .; then
     note "  persistent fault: exit status 3, no wrong line written"
@@ -154,7 +158,7 @@ fi
 # ---- interrupt and resume with checking on (--die-after-blocks N is the
 #      program's own test hook: it behaves like SIGTERM after N blocks)
 R=9689; S=surv$R.txt
-C="$R $S --skip 5 --maxd 2500 --m 6 --q0 3 --gcd-threads 1 --pend-max 1 --ckpt-mins 0.002 -v"
+C="$R $S --skip 5 --maxd 2500 --m 6 --q0 3 --gcd-threads 1 --ckpt-mins 0.002 -v"
 if [ -n "$ORIG" ]; then
     "$ORIG" $C --no-ckpt --out "$W/kref" > "$W/kref.out" 2> "$W/kref.err"
 else

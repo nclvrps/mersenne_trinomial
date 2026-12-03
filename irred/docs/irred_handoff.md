@@ -722,11 +722,17 @@ with the sampled sweeps, the masked kernels at the same speed (k2
 0.138 ms) and the same residues at 2000–10000 (§4d).
 
 **Round 6 (1.0), verified in the sandbox:** `make test`, `make emultest`,
-`--version` (§4d).
+`--version` (§4d).  **On Gord's machine** (TESTPLAN round 6,
+`logs/TESTPLAN_R6/`): gcc and nvcc build without warnings, the eight CPU
+selftests and the GPU selftest pass, `--version` prints
+`irred_cpu 1.0 (20261130, CPU build)` and `irred_gpu 1.0 (20261130, GPU
+build)`, and `-?` prints the usage.
 
 **Not verified:**
 
-* 1.0's `--version` on Gord's machine (TESTPLAN round 6).
+* Nothing open for 1.0.  (tsfactor round 14 checks its rebuilt tables
+  against irred's residues: x^(2^30000) and x^(2^1000000) for s = 12338357
+  must equal the `iter` lines of irred's logs.)
 * Non-x86 builds (the portable path is tested via `--isa generic`, but not
   on another architecture).
 

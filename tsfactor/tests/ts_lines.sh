@@ -1,10 +1,10 @@
 #!/bin/bash
-# ts_lines.sh -- survivor lists and result lines (rounds 12-13):
+# ts_lines.sh -- survivor lists and result lines (rounds 12-14):
 #   "s uD" result lines (the degree a give-up reached); lists whose lines
 #   say what is known (s, s u, s uD, result lines); -u D for the lines
 #   without a degree; several lists; --range; --intervals; stream mode
-#   (--stdin-timeout); --workers (CPU build).  See parse_sline and ts_main
-#   in ts_core.h.
+#   (--stdin-timeout); --workers (CPU build); lines of any length (round
+#   14).  See parse_sline and ts_main in ts_core.h.
 #
 #   ./ts_lines.sh TSFACTOR        (tsfactor_cpu or tsfactor_gpu)
 #
@@ -169,6 +169,28 @@ printf '17 u2300\n' > $W/past.txt
 "$T" $C $W/past.txt --out $W/past > /dev/null 2> $W/past.err; rc=$?
 [ $rc = 1 ] && grep -q 'suspect' $W/past.err || bad "a u line past the bound: rc=$rc"
 note "refused: a line that is not a survivor line, and one clear past the scan's end"
+
+# long lines (round 14): a factor line "s d p<hex>" holds d/4 hex digits --
+# megabytes for the largest factors.  It is one line however long: in a
+# list, in stream mode, and in the results file (rounds 12-13 read 512
+# bytes at a time, and the rest of such a line was refused as a bad line).
+s1=$(awk 'NR == 1 {print $1}' $W/ref.sorted)
+s2=$(awk 'NR == 2 {print $1}' $W/ref.sorted)
+{ printf '%s 9999999 p' $s1; head -c 3000000 /dev/zero | tr '\0' 'a'; printf '\n%s\n' $s2; } > $W/long.txt
+"$T" $C $W/long.txt -u 5 --out $W/long1 > /dev/null 2> $W/long1.err; rc1=$?
+cat $W/long.txt | "$T" $C - -u 5 --stdin-timeout 5 --out $W/long2 > /dev/null 2> $W/long2.err; rc2=$?
+want=$(grep -E "^$s2 " $W/ref.sorted)
+{ printf '%s 9999999 p' $s2; head -c 3000000 /dev/zero | tr '\0' 'b'; printf '\n'; } > $W/long3.results.txt
+echo $s2 > $W/l3.txt
+"$T" $C $W/l3.txt -u 5 --out $W/long3 > /dev/null 2> $W/long3.err; rc3=$?
+if [ $rc1 = 0 ] && [ "$(cat $W/long1.results.txt)" = "$want" ] &&
+   grep -q '1 resolved line(s) skipped' $W/long1.err &&
+   [ $rc2 = 0 ] && [ "$(cat $W/long2.results.txt)" = "$want" ] &&
+   [ $rc3 = 0 ] && grep -q 'nothing to do' $W/long3.err; then
+  note "a 3 MB result line: one line in a list, in stream mode and in the results file"
+else
+  bad "long lines: rc $rc1/$rc2/$rc3 $(head -c 200 $W/long1.err)"
+fi
 
 rm -rf $W
 if [ $fail -eq 0 ]; then echo "ts_lines: all PASS"; exit 0; fi

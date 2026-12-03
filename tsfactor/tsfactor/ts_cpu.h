@@ -409,6 +409,9 @@ struct TsCPU : TsDev {
     EcFold fCu_, seg_[3], fAn_;
     u64 fired_ = 0;
     int nspare_alloc = 0;
+    // round 14: rebuild registers (see TsDev::RB_*), allocated on first use
+    u64 *rbR[RB_NREG] = {nullptr, nullptr, nullptr, nullptr};
+    u64 *rbSpare = nullptr;
 
     TsCPU() {
         ecf_zero(fCu_); ecf_zero(fAn_);
@@ -459,6 +462,7 @@ struct TsCPU : TsDev {
         if (force_generic) g.path = 0;
     }
     void fini() override {
+        rb_release();
         free(pool); free(holdbuf);
         free(A); free(C); free(T2); free(U);
         free(D); free(S0); free(X); free(Y); free(Z); free(W);
@@ -736,6 +740,16 @@ struct TsCPU : TsDev {
         memset(Y, 0, stride * sizeof(u64));
         Y[0] = 3;                                       // 1 + x
         for (u64 t = 0; t < k; t++) { sq(Y, Z, T2); std::swap(Y, Z); }
+        return ec_verify_tail(t0);
+    }
+    // round 14: the same with y_k given (the rebuild's verified y)
+    bool ec_verify_table_reg(int i) override {
+        double t0 = ec_tic();
+        memcpy(Y, rbR[i], stride * sizeof(u64));
+        Y[0] ^= 1;                                      // 1 + y_k
+        return ec_verify_tail(t0);
+    }
+    bool ec_verify_tail(double t0) {                    // Y = 1 + y_k
         memcpy(X, Y, stride * sizeof(u64));             // 1 + y_k
         for (int t = 0; t < m; t++) { sq(Y, Z, T2); std::swap(Y, Z); }
         ec_chain_reset();                               // S0 = S_k
@@ -767,6 +781,72 @@ struct TsCPU : TsDev {
     void hold_fold(EcFold &f) override { fold_table(nullptr, holdbuf, f); }
 
     // ---- copies ----
+    // ---- round 14: rebuild registers and the table from y ----
+    void rb_ensure() {
+        if (rbSpare) return;
+        for (auto &p : rbR) p = tc_alloc(stride);
+        rbSpare = tc_alloc(stride);
+    }
+    void rb_release() override {
+        for (auto &p : rbR) { free(p); p = nullptr; }
+        free(rbSpare);
+        rbSpare = nullptr;
+    }
+    void rb_set_x(int i) override {
+        rb_ensure();
+        memset(rbR[i], 0, stride * sizeof(u64));
+        rbR[i][0] = 2;
+    }
+    void rb_copy(int dst, int src) override {
+        rb_ensure();
+        memcpy(rbR[dst], rbR[src], stride * sizeof(u64));
+    }
+    void rb_xor(int dst, int src) override {
+        rb_ensure();
+        for (size_t w = 0; w < nw; w++) rbR[dst][w] ^= rbR[src][w];
+    }
+    void rb_square(int i, u64 n) override {
+        rb_ensure();
+        for (u64 t = 0; t < n; t++) {
+            sq(rbR[i], rbSpare, T2);
+            std::swap(rbR[i], rbSpare);
+        }
+    }
+    bool rb_zero4(int a, int b, int c, int d) override {
+        rb_ensure();
+        u64 bad = 0;
+        for (size_t w = 0; w < nw; w++)
+            bad |= rbR[a][w] ^ rbR[b][w] ^ rbR[c][w] ^ rbR[d][w];
+        return bad == 0;
+    }
+    void rb_to_host(int i, std::vector<u64> &out) override {
+        rb_ensure();
+        out.assign(rbR[i], rbR[i] + nw);
+    }
+    void rb_flip(int i, u64 bit) override {
+        rb_ensure();
+        rbR[i][bit >> 6] ^= 1ULL << (bit & 63);
+    }
+    // TsDev::table_from_reg (the products are gf2x's; rbSpare holds each)
+    void table_from_reg(int i) override {
+        rb_ensure();
+        const u64 *y = rbR[i];
+        for (int j = 0; j < m; j++) memset(slot[j], 0, stride * sizeof(u64));
+        memcpy(slot[0], y, stride * sizeof(u64));      // E_1: e_1 = y
+        for (int t = 2; t <= m; t++) {
+            for (int j = 0; j <= t - 2; j++) {         // e_1..e_(t-1) squared
+                sq(slot[j], spare[0], T2);
+                std::swap(slot[j], spare[0]);
+            }
+            for (int j = t - 1; j >= 1; j--) {         // e_(j+1) += y e_j
+                full_product(slot[j - 1], y, T2);
+                reduce(T2, rbSpare);
+                for (size_t w = 0; w < nw; w++) slot[j][w] ^= rbSpare[w];
+            }
+            for (size_t w = 0; w < nw; w++) slot[0][w] ^= y[w];
+        }
+    }
+
     void h_to_host(std::vector<u64> &out) override {
         out.resize((size_t)m * nw);
         for (int j = 0; j < m; j++)

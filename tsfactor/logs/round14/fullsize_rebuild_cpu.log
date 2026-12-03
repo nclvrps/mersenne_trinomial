@@ -1,0 +1,28 @@
+$ echo "12338357 u29999" > deep.txt
+$ tsfactor_cpu 136279841 deep.txt --maxd 30100 --out fs -v   (round 14, sandbox Xeon, 2 vCPUs)
+tsfactor_cpu 1.0 (round 13, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to fs.ec.log
+1 survivors from deep.txt
+tuning: m=20 (t_sq 3.148 ms per slot, t_mul 1261.2 ms) (4.2 s)
+memory: h-table 341 MB, scratch 227 MB, copies of the h-table 325 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=20 gcd-mt=1
+block size 15 instead of 20 for the scan 30000..30100: 7 blocks end at --maxd exactly (m=20: at 30119)
+error checking: 7 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 29999)
+Maximal degree checked reduced to 30100
+Exponentiation took 220.481930 (h-table rebuilt from x^(2^30000), residue 97b488763a1f6c36)
+Current q 7
+Reducing q to 7
+Interval 30000..30104:
+   squares/products took 13.8 (wct 13.8), per term 0.132 (wct 0.132)
+   gcd 30000..30104 took 46.802364
+12338357 u30104
+== s=12338357 done in 281.4 s (105 degrees) ==
+
+# irred (logs/TESTPLAN_R5/Step_3.log): iter 30000 ... residue 97b488763a1f6c36

@@ -11,8 +11,8 @@
 #   make cpu | cuda     one side
 #   make emultest       --selftest of the emulated CUDA build and of
 #                       tsfactor_cpu (no GPU needed; about a minute)
-#   make regress        ../tests/ts_regress.sh, ts_ckpt10.sh and ts_lines.sh on
-#                       tsfactor_cpu (ORIG=/path/to/older/tsfactor to
+#   make regress        ../tests/ts_regress.sh, ts_ckpt10.sh, ts_lines.sh and
+#                       ts_ckps.sh on tsfactor_cpu (ORIG=/path/to/older/tsfactor to
 #                       compare against an older binary)
 
 CXX      ?= g++
@@ -158,6 +158,7 @@ regress: tsfactor_cpu
 	cd ../tests && ./ts_regress.sh ../tsfactor/tsfactor_cpu $(ORIG)
 	cd ../tests && ./ts_ckpt10.sh ../tsfactor/tsfactor_cpu
 	cd ../tests && ./ts_lines.sh ../tsfactor/tsfactor_cpu
+	cd ../tests && ./ts_ckps.sh ../tsfactor/tsfactor_cpu
 
 clean:
 	rm -rf $(CPU) $(CUDA) tsfactor build_emul

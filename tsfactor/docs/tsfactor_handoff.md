@@ -1,11 +1,11 @@
 # tsfactor: synthesis of factor.cpp + trinomial_scan — handoff document
 
-The complete record of tsfactor, rounds 1–13 (newest at the end).  This
+The complete record of tsfactor, rounds 1–14 (newest at the end).  This
 file is the durable cross-session reference; update it every round.  Parts
 A–E are round 1's design and are kept as written; later rounds say where
 they changed things.
 
-Pipeline (as of round 13; was coarse_sieve_wide → tsfactor → factor.cpp):
+Pipeline (as of round 14; was coarse_sieve_wide → tsfactor → factor.cpp):
 
     coarse_sieve (GPU)            every factor of degree <= 55
         -> out55.survivors.txt    one s per line (~3% of the s)
@@ -21,9 +21,10 @@ Pipeline (as of round 13; was coarse_sieve_wide → tsfactor → factor.cpp):
 
 Every program reads the others' files: a list line may be "s", "s uD" or a
 result line, so survivor, results and remnants files are interchangeable
-lists (round 12–13).  mersenne_trinomial.py runs the two tsfactor stages
-in one directory, but is no longer needed (docs/quickstart.md at the top
-level).
+lists (round 12–13).  A checkpoint file is a list too (round 14): that
+is how a survivor changes hands.  The programs are the harness
+(docs/quickstart.md at the top level); mersenne_trinomial.py, which ran
+the two stages in one directory, is in deprecated/.
 
 Target: r = 136279841, s in [1, floor(r/2)], smallest-degree factor of
 x^r + x^s + 1 over GF(2), ties broken by numerically least mask.
@@ -2240,3 +2241,236 @@ NOT DONE (next round)
     x^(2^k) (k squarings under a Gerbicz chain, then m(m-1)/2 products by
     that residue) instead of init_h_at's m*k squarings: about 5 minutes
     instead of 85 on the GPU at k = 10^6, worth it above ~m^3/2 degrees.
+
+## Round 14 (small checkpoints; tables rebuilt from x^(2^k); no speculation; 1.1)
+
+Written in the error-checking conversation (its round 10), from Gord's
+TESTPLAN_R9 logs and NOTES (`logs/TESTPLAN_R9/`) and his message of
+2026-11-30.  Versions: tsfactor_cpu / tsfactor_gpu 1.1 (TS_ROUND 14),
+factor_ec 3.04, coarse_sieve 1.0.1; irred unchanged (1.0).
+
+WHAT GORD'S RUNS OF ROUND 13 SHOWED  (RTX 2070 SUPER, 6-core Zen 2)
+  - nvcc builds with one warning (ts_core.h:4796, `rc` set but not used:
+    fixed).  Both selftests, ts_regress, ts_ckpt10 and ts_lines PASS on
+    both builds.  `--version` everywhere; irred 1.0's selftests pass
+    (irred/logs/TESTPLAN_R6).
+  - Step 3, the GPU stage on 266, 588 and 635 from their "s u225" lines:
+        --pend-max 4 (the default)  105.1 / 241.3 / 180.4 s, 8778 / 18522 /
+                                    9492 degrees
+        --pend-max 2                 45.0 /  58.6 /  64.4 s
+        --pend-max 1                 29.0 /  31.4 /  29.7 s, 756 / 882 /
+                                    882 degrees
+    With the gcd on the GPU (the default since round 13) the speculative
+    scan and the gcd compete for the card: the first gcd took 95-220 s
+    instead of 19-21 s, and the scan ran up to three intervals past the
+    hit before the verdict was looked at.  Gord: make 1 the default, or
+    remove the option.  Round 14 removes speculation (CHANGES 4).
+  - Step 4, `--workers` on the 62 survivors below 2000 (-u 55 --maxd 279):
+    6 workers 1095 s, 4 workers 1329 s (1.21x for 50% more processes:
+    memory bandwidth).  Interrupt and resume: no s twice.  But two runs
+    wrote different lines for the same s ("266 u279" in one, "266 u293"
+    in the other): the exact-maxd block size applied only when the
+    schedule planned 56..279 as one interval, and with G measured under
+    load it sometimes planned two (two gcds; m = 17 blocks end at 293).
+    That is also the likelier cause of the "u283" lines of round 12 (m =
+    19: 283), rather than the explanation in Round 13 above (no exact
+    block size for m = 23-25), which only applies at those m.  Fixed by
+    CHANGES 6.
+  - Step 5, stream mode: the GPU stage, reading 4 CPU workers' results
+    file as it grew, kept up easily (s = 2331, a factor of degree 16837,
+    included).  Gord: in practice the GPU will need input from other
+    machines, or will take degree-55 survivors itself.
+  - Step 6: a checkpoint of an s already finished is ignored, with the
+    note; Gord: name the file in it (CHANGES 7).
+  - Step 7: mersenne_trinomial.py --cpu/--gpu as expected; Gord has since
+    moved it to deprecated/.
+  - Also from Gord: a results file with a factor line longer than 512
+    bytes is refused as a list ("... is not a survivor line"): the list
+    and results readers read 512 bytes at a time (CHANGES 5).
+
+CHANGES
+  1. Small checkpoints, PREFIX_r<r>_s<s>.ckps (+ .1, .2), Gord's design.
+     The header of a .ckpt (CkptHdr, magic TS_CKPS_MAGIC, version 1) and
+     the accumulator A when the state is inside an interval; no h-table.
+     17 MB at r = 136279841 (a .ckpt at m = 42 is ~700 MB).
+     - Written with every .ckpt once the state's degree (k_iv + blk*m) is
+       at least --ckps-threshold D (default 100000; 0 = always), from the
+       same verified state; rotated like the .ckpt; deleted with it when s
+       is finished.  Writing one costs a 17 MB write: A is already on the
+       host for the .ckpt.
+     - Resume order: the .ckpt if one is valid for this run, else the
+       .ckps, else the degree the lists give (load_resume, also used by
+       the error-check restart).  The checkpoint discovery, the "kept for
+       later" and "already finished" notes and list_ckpt_s know .ckps.
+     - Resuming from one (scan_one_s_once, `small_resume`): the part of
+       the interval scanned before it, [k_iv, k_cur-1], gets its gcd at
+       once (A from the file); a hit there is localized as any hit is (the
+       table at k_iv is built when needed, item 2).  Then the scan goes on
+       from k_cur as a fresh interval, with a table built at k_cur -- with
+       THIS run's m: a .ckps moves between machines, builds and tunings.
+       One extra gcd per resume; nothing else in the scan changes.
+  2. h-tables rebuilt from y = x^(2^k).  A table at degree k used to cost
+     m*k squarings (init_h_at: the table at degree 0, then k Frobenius
+     steps of every slot).  From y it costs k squarings of one residue
+     and m(m-1)/2 products by y (and as many squarings):
+         E_t(z) = (z + y) * E_(t-1)(z)^(2),   E_1(z) = z + y,
+     E^(2) being E with every coefficient squared; slot j of the table is
+     the coefficient e_(j+1) of E_m.
+     - TsDev gains five scratch residues ("registers", RB_Y, RB_V, RB_V2,
+       RB_D, RB_W; allocated on first use, freed after) with rb_set_x,
+       rb_copy, rb_xor, rb_square, rb_zero4, rb_to_host, rb_flip, and
+       table_from_reg(i) and ec_verify_table_reg(i).  TsGPU keeps y's
+       forward transform in dFB, so a product by y is one forward and one
+       inverse transform.  TsCPU uses gf2x.
+     - rb_compute_y: y by k squarings under a Gerbicz chain, irred's check
+       on one residue: blocks of L squarings (L ~ sqrt(k)/4, 16..512),
+       windows of L blocks, F^L(D) == D + V + Y per window.  The verified
+       start V is kept twice (V, V2); a failed window is redone from V, or
+       from x if the two copies disagree.
+     - rebuild_h_checked: y, the table from it, then mechanism 2 against
+       the VERIFIED y in RB_V (a buffer the build does not read):
+       (1 + y)(1 + S) == (1 + y)^(2^m).  The identity holds for any table
+       built from any y, so it is the chain that vouches for y, and this
+       check for the table and its products.  A failure starts over from x.
+     - init_table_at chooses: use_rebuild prices both with the tuning
+       record's t_sq and t_mul; the rebuild wins from k ~ (m-1) t_mul /
+       (2 t_sq): ~38,000 degrees on the 2070 SUPER, ~2,500 on a CPU.
+       --rebuild-from D decides instead (tests).  Used at the start of a
+       survivor (deep "s uD" lines), in localize when no snapshot of the
+       interval start is at hand, and after a .ckps resume.
+     - The "Exponentiation took" line then gives the residue: "(h-table
+       rebuilt from x^(2^k), residue 97b488763a1f6c36)", the low 64 bits of
+       x^(2^k) mod T -- the number irred prints at iteration k.
+     - Cost at r = 136279841, GPU (t_sq 0.122 ms, m = 42, a product by y
+       ~0.155 s estimated from the transform times): ~2.2 minutes of
+       products plus 0.122 ms per degree --
+       ~2.5 min at k = 10^5 (Frobenius: 8.5 min), ~4 min at 10^6 (85 min),
+       ~1.6 h at r/3 (64 h).  CPU (t_sq ~3.2 ms, m = 17-20): measured 220 s
+       at k = 30000, m' = 15 (Frobenius: ~1400 s).
+  3. A checkpoint file given as a list.  So handing a survivor over is
+     "tsfactor_gpu 136279841 alice_r136279841_s12345.ckps --out bob".
+     - peek_ckpt, while the lists are read: recognised by its magic, its
+       header checked (CRC, r, s), its s added to the work, known clear to
+       k_iv - 1.  --range applies to it and --no-ckpt refuses it, both
+       before anything is copied.
+     - import_ckpt, once the results file is read: copied to this --out's
+       name for its s and read back in full (CRC).  Not copied when s is
+       already finished (a note), nor when this --out already has a
+       checkpoint of s by that name as far or further ("not copied: ...
+       as far or further"): so rerunning the same command after an
+       interruption resumes bob's own checkpoint.  One that is behind the
+       file, or unreadable, is not overwritten: the run stops and says so.
+  4. No speculation.  The scan waits for each interval's gcd before the
+     next interval.  Gone: the pending queue, the polling between blocks,
+     the checkpoint candidate (the state between blocks is now always
+     checkpointable), the drains, selftest suite 11b ("faults under
+     speculation").  --pend-max is accepted and ignored, with a note.
+     The pool keeps one thread (--gcd-threads 1; 2 with --ecg-dup, which
+     runs its two copies side by side), and the cores go to the threads
+     inside the gcd: tsfactor_gpu's automatic --gcd-mt is now (cores - 1),
+     at most 4 (it was 3 with three pool threads on Gord's machine);
+     tsfactor_cpu keeps 1.  The banner says "gcd-mt=N".  While a gcd runs,
+     a SIGINT is acknowledged ("the gcd in progress finishes first");
+     a second SIGINT exits at once (status 130; the last checkpoint
+     stands).  Only SIGINT counts twice, so the SIGTERM a --workers parent
+     sends its workers after a Ctrl-C does not cut them short.
+  5. Lines of any length.  The list and results readers use getline
+     (LineReader).  Stream mode already kept whole lines; it now also
+     splits its buffer in linear time (round 13 erased each line from the
+     front of the buffer, a cost proportional to the buffer per line; now
+     one erase per read, and the search resumes where it stopped).
+  6. The exact-maxd block size applies whatever the number of intervals:
+     every interval starts on the m' grid from k0, so the last one ends at
+     --maxd.  Its cost model prices the table build by the method
+     init_table_at will use, and the note says where the blocks end
+     ("14 blocks end at 279 = --maxd", or "7 blocks end at 30104" when no
+     m' divides the range).
+  7. The notes about checkpoints name the files (Gord's R9 step 6):
+     "*** NOTE: 1 checkpoint(s) for s already finished in k.results.txt
+     are ignored (not deleted): k_r136279841_s588.ckpt ***".
+  8. A result line is written with one write() and fsync'ed, and checked,
+     before the s's checkpoints are deleted (append_result).  A failure
+     (disk full) stops the run with status 1 and keeps the checkpoints;
+     a --workers parent stops too.  The single write keeps workers'
+     lines whole when a factor line is long.
+  9. SParams::tune was not initialised for a default-constructed SParams
+     (the selftest's): garbage timings.  Harmless until round 14's cost
+     model read it -- the selftest's fault sweep then never reached the
+     init site.  Now `TsTune tune{}`.
+ 10. Messages: the memory report says how many table copies are kept (up
+     to 3); "interrupted: ... exiting" no longer mentions abandoned gcds.
+     Usage: --ckps-threshold, --rebuild-from, the checkpoint-as-list
+     rule, the fault sites rby and rbt.  factor_ec 3.04: `--version`
+     prints its one line only.  coarse_sieve 1.0.1: `--version`/`--help`
+     before the WSL2 note.
+ 11. A checkpoint write that fails (.ckpt, .ckps or the fine-DDF file) is
+     reported without -v too, with the reason: "[checkpoint FAILED (No
+     space left on device): s=... ]".  Before, only -v showed it, so a full
+     disk could stop the checkpoints silently.  The run goes on (the
+     previous generation is kept as .1), as before.
+
+VALIDATION (sandbox: tsfactor_cpu, and tsfactor_gpu as the emulation
+build; logs in logs/round14/)
+  - --selftest: all PASS on both builds.  New suites: the rebuilt table
+    equals init_h_at's word for word (120 cases: r = 4423, four s, m 2-13,
+    k 0-2600), 12 faults in y or in the table all caught with the right
+    table; and a small-checkpoint resume at another m (40 runs: the .ckpt
+    deleted, half with every table rebuilt, some through fine DDF; 4 with
+    the factor inside the part scanned before the checkpoint).
+  - ts_regress (new row "rebuild": every table rebuilt; new fault sites
+    rby and rbt), ts_ckpt10, ts_lines (a 3 MB result line as a list, in
+    stream mode and in the results file) and the new ts_ckps.sh (small
+    checkpoint next to the big one, resumed alone at another m; every
+    table rebuilt; a deep "s uD" start; a .ckps handed from one --out to
+    another as a list, the receiver interrupted and the same command run
+    again (his own checkpoint resumed, nothing copied), and once more
+    after the end (nothing copied, nothing left); refused over an older
+    checkpoint; the threshold; faults in the rebuild; the other build
+    resuming it): all PASS on both builds, in both directions.
+  - A disk that refuses the big checkpoint (logs/round14/
+    ckpt_write_fail_cpu.log: ulimit -f 4 at r = 9689, s = 84, no -v):
+    "[checkpoint FAILED (File too large): s=84 ... f_r9689_s84.ckpt]",
+    while the 1.6 KB .ckps was written; the rerun resumed from it
+    ("resumes from f_r9689_s84.ckps at degree 906") and wrote the
+    reference result, "84 u2501".
+  - Full size, CPU build (logs/round14/fullsize_rebuild_cpu.log):
+    s = 12338357 from "12338357 u29999": the table rebuilt at degree
+    30000 in 220 s (m' = 15; by Frobenius steps ~1400 s), residue
+    97b488763a1f6c36 -- irred's at iteration 30000 (irred
+    logs/TESTPLAN_R5/Step_3.log) -- then 30000..30104 scanned and its
+    gcd: "12338357 u30104".
+  - Full size, a small checkpoint resumed alone, CPU build
+    (logs/round14/fullsize_ckps_cpu.log): the same s and start, --maxd
+    30600 --ckpt-mins 0.5 --ckps-threshold 0 (m = 19, block size 14; the
+    table rebuilt at 30000 in 190 s, irred's residue again).  SIGINT after
+    the first small checkpoint; the interrupt wrote the second, at degree
+    30308.  With the .ckpt files deleted, the rerun with --m 16 printed
+    "Resumed s=12338357 from its small checkpoint at degree 30308
+    (interval begun at 30000)", ran the gcd of 30000..30307 (45 s),
+    rebuilt the table at 30308 (235 s), scanned 30308..30611 and ran its
+    gcd: "12338357 u30611", .ckps files deleted, 362 s in all.
+    Rebuild times fit k squarings (3.24 ms each) plus m'(m'-1)/2 products
+    (~1.1 s each): 190 s at m' = 14, 220 s at 15, 235 s at 16.
+  - Its u-line: the uninterrupted run would have said u30601 (blocks of
+    14 from 30000); the resumed one ends on its own grid, blocks of 16 from
+    30308.  Both lines are true.  A resume at the same m and block size
+    ends where the uninterrupted run would.
+  - Interrupts at full size: a SIGINT during the gcd of s = 588 printed the
+    note, waited for the verdict, wrote "588 u279" and exited (status 0);
+    two SIGINTs during a scan exited at once (status 130).
+  - A results file that cannot grow (ulimit -f): "ERROR: cannot write the
+    result of s=84 ... (File too large); stopping.  Its checkpoints are
+    kept.", status 1.
+
+NOT VERIFIED
+  - Not through nvcc; table_from_reg's GPU code (the cached transform),
+    the rebuild's speed on a card, and a .ckps at full size on a GPU are
+    TESTPLAN_R10's.
+
+NOT DONE / IDEAS
+  - The GPU idles while each gcd runs (~20 s of a ~30 s shallow survivor):
+    two tsfactor_gpu processes on disjoint ranges can share one card (each
+    ~2.6 GB), each scanning while the other waits.  TESTPLAN_R10 step 6
+    measures it; if it pays, a GPU --workers could follow.
+  - --pend-max is still accepted (and ignored, with a note) so that old
+    command lines run; it can go in a later release.

@@ -53,6 +53,43 @@ This handoff is written to be read years from now as well as today:
   - an engine for each degree up to 63, with its table size;
   - a quintic tower for d=55 whose 32 MB table would fit the L2 of large modern GPUs.
 
+## 0. Addendum (2026-12-01): d=55 done, and the missing counts
+
+Gord sent the d=55 log and the survivor counts after d = 48-51
+(`coarse_sieve_d_55.log` and `coarse_sieve_survivors_table.txt`, now in `logs/d55/`).
+
+**d=55 is done.** The done line:
+
+    d=55 done (logs/RR, 8388608 chunks): 655069036708398 classes, 0 heavy progressions,
+      341128.21s in all (this run 31059.12s, resumed at chunk 7623880 of 8388608), 0.521 ns/class
+    2185681 survivors (no factor of degree <= 55) -> out55.survivors.txt
+    39911 factors -> out55.found.cert
+
+* **Time:** 94.8 h of sieving (0.521 ns/class, as round 9's tune line
+  predicted: 0.517-0.554), spread over 15 sessions from Nov 1 to Nov 9.
+  Each resume rebuilt the 2 GB RR table (~40 s), so the restarts cost ~10
+  minutes in all.
+* **CPU load does not matter under the default polling.** Four of the six
+  cores were busy with another program for the last three sessions. The
+  chunk rate was 40.6 µs per chunk there, against 40.5 µs in a quiet
+  session (Nov 4-5).
+* **GPU load does.** In a short session (Nov 6) with another program using
+  the GPU heavily, the rate was 77.5 µs per chunk (1.9x slower), and the
+  ETA rose to ~77 h.
+* **The prediction held:** 40,100 ± 200 factors expected, 39,911 found
+  (z = −0.95); ~2,185,500 survivors expected, 2,185,681 left.
+
+**The counts after d = 48-51** complete the table of §4: every degree from
+40 to 55 is now there.  The fit over all 16 degrees: χ² = 14.3 (p ≈ 0.57);
+pooled, 884,664 found against 885,086 expected (z = −0.45).
+
+**Still open:** an `nvidia-smi` clock log during a cubic-tower pass on the
+2070 SUPER (§2.5, optional).
+
+**coarse_sieve 1.0.1:** `--version` and `--help` now answer before the
+WSL2 note ("WSL2: chunks are waited for by polling ..."), which used to come
+first.  Nothing else changed.
+
 ## 1. Your questions
 
 **Continuing in this conversation instead of a new one.** It was not a mistake, and it worked: the workspace was still there, with every build and oracle, so no setup was needed.
@@ -68,9 +105,9 @@ This handoff is written to be read years from now as well as today:
 - **What a curated excerpt would have lost:** the d=53 resume history, the T4 and L4 clock tables, the L4's machine details, and the d=54 per-run times (§2.4).
 
 **What was missing.** Nothing I needed. These would complete the record:
-- the d=55 done line, when it comes;
+- ~~the d=55 done line, when it comes~~ (sent: §0);
 - an `nvidia-smi` clock log during a cubic-tower pass on the 2070 SUPER (§2.5, optional);
-- the survivor counts after d = 48, 49 and 50. §4 uses d = 40-47 and 51-54.
+- ~~the survivor counts after d = 48, 49 and 50~~ (sent, with d = 51: §0, §4).
 
 ## 2. Round 9 on your hardware
 
@@ -329,19 +366,27 @@ Moving it to round 10 is optional.
 | 40 | 3,070,345 | 75,672 | 2.4646% | 2.4690% | 0.998 | −0.50 |
 | 41 | 2,994,673 | 72,237 | 2.4122% | 2.4095% | 1.001 | +0.30 |
 | 42 | 2,922,436 | 69,183 | 2.3673% | 2.3528% | 1.006 | +1.63 |
-| 43 | 2,853,253 | 65,323 | 2.2894% | 2.2988% | 0.996 | −1.05 |
+| 43 | 2,853,253 | 65,323 | 2.2894% | 2.2987% | 0.996 | −1.05 |
 | 44 | 2,787,930 | 62,471 | 2.2408% | 2.2471% | 0.997 | −0.71 |
 | 45 | 2,725,459 | 59,933 | 2.1990% | 2.1977% | 1.001 | +0.15 |
 | 46 | 2,665,526 | 57,723 | 2.1655% | 2.1505% | 1.007 | +1.70 |
 | 47 | 2,607,803 | 54,587 | 2.0932% | 2.1052% | 0.994 | −1.35 |
+| 48 | 2,553,216 | 52,810 | 2.0684% | 2.0618% | 1.003 | +0.74 |
+| 49 | 2,500,406 | 50,525 | 2.0207% | 2.0201% | 1.000 | +0.06 |
+| 50 | 2,449,881 | 48,671 | 1.9867% | 1.9801% | 1.003 | +0.73 |
+| 51 | 2,401,210 | 46,598 | 1.9406% | 1.9417% | 0.999 | −0.12 |
 | 52 | 2,354,612 | 44,595 | 1.8939% | 1.9047% | 0.994 | −1.21 |
 | 53 | 2,310,017 | 43,044 | 1.8634% | 1.8691% | 0.997 | −0.64 |
 | 54 | 2,266,973 | 41,381 | 1.8254% | 1.8348% | 0.995 | −1.06 |
+| 55 | 2,225,592 | 39,911 | 1.7933% | 1.8018% | 0.995 | −0.95 |
 
-- **The fit:** χ² = 12.3 on 11 degrees (p ≈ 0.34). Pooled: 646,149 found against 646,698 expected (z = −0.7).
+(Each row's survivors are the previous row's minus its found: the counts are
+consistent from 40 to 55.)
+
+- **The fit:** χ² = 14.3 on 16 degrees (p ≈ 0.57). Pooled: 884,664 found against 885,086 expected (z = −0.45). (Before d = 48-51 and 55 were in: χ² = 12.3 on 11 degrees, p ≈ 0.34.)
 - **The overlap:** 842 s have both a degree-52 and a degree-53 factor, against 44,595 × (1 − e^(−1/53)) = 833.5 ± 28.9 expected.
 - **The verdict:** at this scale the sieve's output is statistically indistinguishable from the heuristic: no excess, no deficit, no sign of missed or spurious factors.
-- **d=55:** 2,225,592 × (1 − e^(−1/55)) = 40,100 ± 200 factors expected, leaving ~2,185,500 survivors.
+- **d=55:** 2,225,592 × (1 − e^(−1/55)) = 40,100 ± 200 factors expected, leaving ~2,185,500 survivors. Found: 39,911, leaving 2,185,681 (§0).
 
 **How many primitive trinomials to expect.** For r = 136279841, a Mersenne exponent, irreducible and primitive are the same thing.
 - **The survivors are 3.17× what a random polynomial would give.** After d=54 they are 3.266% of all s ≤ r/2. A random polynomial would be free of factors of degree ≤ 54 with probability ∏_{k ≤ 54} (1 − 2^−k)^I(k) = 1.030%.

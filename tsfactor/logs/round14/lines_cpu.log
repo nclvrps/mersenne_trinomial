@@ -1,0 +1,18 @@
+reference: 121 results
+stage 1 (--maxd 60): 110 factors, 11 "s uD" lines, all consistent
+stage 2 (list = stage 1's results, no -u): s=54 began at 62, stage 1 + 2 == reference
+two lists (survivors + stage 1's results, -u 5): the same as stage 2
+"s u30" with -u 50: begins at 31 (the line's own degree)
+refused: plain lines without -u, and the old "s u D" form
+--range 100-400 --range 2000-2100: 87 results, as in the reference
+--intervals 1: 15 give-ups at the end of their first interval, consistent; the rerun has nothing to do
+one --out for both stages: continued from the degrees reached, final lines == reference
+stage 1 rerun with the same --maxd: nothing to do
+-z: 11 give-ups, each "s u59"
+stream mode, pipe with a 3 s pause: all 121 results, ended by the writer closing
+stream mode, idle writer: stopped after --stdin-timeout 3 with the first 10 results (9 s; the writer then sleeps on)
+stream mode, a file that grows after 3 s: all results
+--workers 3: results == reference, one results file, the rerun has nothing to do; --workers 2 in stream mode too
+refused: a line that is not a survivor line, and one clear past the scan's end
+a 3 MB result line: one line in a list, in stream mode and in the results file
+ts_lines: all PASS

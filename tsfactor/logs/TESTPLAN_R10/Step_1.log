@@ -1,0 +1,48 @@
+$ cd tsfactor/tsfactor
+
+$ make
+== NTL: OK (-lntl -lgf2x -lgmp), gf2x called directly ==
+g++ -O3 -march=native -Wall -Wextra -fopenmp -I. -Icommon -I../../include -DHAVE_NTL -DHAVE_GF2X -o tsfactor_cpu tsfactor_cpu.cpp gf2_gcd_ntl.cpp -lntl -lgf2x -lgmp -pthread
+== NTL: OK (-lntl -lgf2x -lgmp), gf2x called directly ==
+nvcc -O3 -arch=native -Xcompiler -march=native -I. -Icommon -I../../include -DHAVE_NTL -DHAVE_GF2X -o tsfactor_gpu tsfactor_gpu.cu gf2_gcd_ntl.cpp -lntl -lgf2x -lgmp -Xcompiler -pthread
+
+
+$ ./tsfactor_cpu --selftest | tail -1
+SELFTEST: all PASS
+
+
+$ ./tsfactor_gpu --selftest | tail -1
+SELFTEST: all PASS
+
+
+$ ./tsfactor_gpu --selftest | grep -E 'rebuild|small checkpoint'
+rebuild: table from x^(2^k) == init_h_at (120 cases)  PASS
+rebuild: 12 faults in y / in the table, 12 caught      PASS
+small checkpoint resume, other m (40/40, 4 hit before)  PASS
+
+
+$ ./tsfactor_cpu --version; ./tsfactor_gpu --version
+tsfactor_cpu 1.1 (round 14, CPU build)
+tsfactor_gpu 1.1 (round 14, GPU build)
+
+
+$ cd ../factor_ec/
+
+$ make
+g++ -O4 -march=native -fomit-frame-pointer -funroll-loops -fopenmp -DHAVE_CONFIG_H -I.     -Wall -W -MT factor_ec.o -MD -MP -c -o factor_ec.o factor_ec.cpp
+g++ -O4 -march=native -fomit-frame-pointer -funroll-loops -fopenmp -Wall -W -o factor_ec factor_ec.o halfgcd.o -lntl -lgf2x -lgmp
+
+$ ./factor_ec --version
+factor_ec 3.04
+
+
+$ cd ../../coarse_sieve/src/
+
+$ make
+nvcc -O3 -arch=native -Xcompiler -march=native -std=c++17 -I. -Icommon -o coarse_sieve coarse_sieve.cu -Xcompiler -pthread
+
+$ ./coarse_sieve --version
+coarse_sieve 1.0.1
+
+
+$ cd ../../tsfactor/tsfactor

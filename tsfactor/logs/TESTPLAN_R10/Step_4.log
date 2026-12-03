@@ -1,0 +1,128 @@
+$ echo "12338357 u29999" > d30k.txt
+
+
+$ ./tsfactor_gpu 136279841 d30k.txt --m 42 --maxd 30100 --rebuild-from 1 --out rb1 -v
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to rb1.ec.log
+1 survivors from d30k.txt
+GPU squaring kernel: k4 0.127 ms (fused 0.244, k2 0.128, k8 0.140; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      324.5 ms
+  fused tlv=2 blv=2 maxch=off           197.6 ms
+  fused tlv=2 blv=3 maxch=off           196.5 ms
+  fused tlv=2 blv=4 maxch=off           206.7 ms
+  fused tlv=3 blv=2 maxch=off           152.4 ms
+  fused tlv=3 blv=3 maxch=off           151.8 ms
+  fused tlv=3 blv=4 maxch=off           162.0 ms
+  fused tlv=4 blv=2 maxch=off           285.3 ms
+  fused tlv=4 blv=3 maxch=off           282.9 ms
+  fused tlv=4 blv=4 maxch=off           287.9 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.8 ms) (10.6 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 29999)
+Maximal degree checked reduced to 30100
+Exponentiation took 136.068846 (h-table rebuilt from x^(2^30000), residue 97b488763a1f6c36)
+Current q 3
+Reducing q to 3
+Interval 30000..30125:
+   squares/products took 1.3 (wct 1.3), per term 0.010 (wct 0.010)
+   gcd 30000..30125 took 17.687670
+12338357 u30125
+== s=12338357 done in 156.0 s (126 degrees) ==
+error checking: 3 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+
+
+$ ./tsfactor_gpu 136279841 d30k.txt --m 42 --maxd 30100 --rebuild-from 99999999 --out rb2 -v
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to rb2.ec.log
+1 survivors from d30k.txt
+GPU squaring kernel: k2 0.124 ms (fused 0.230, k4 0.126, k8 0.145; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      325.3 ms
+  fused tlv=2 blv=2 maxch=off           198.2 ms
+  fused tlv=2 blv=3 maxch=off           196.3 ms
+  fused tlv=2 blv=4 maxch=off           206.6 ms
+  fused tlv=3 blv=2 maxch=off           152.5 ms
+  fused tlv=3 blv=3 maxch=off           151.6 ms
+  fused tlv=3 blv=4 maxch=off           160.8 ms
+  fused tlv=4 blv=2 maxch=off           280.7 ms
+  fused tlv=4 blv=3 maxch=off           278.9 ms
+  fused tlv=4 blv=4 maxch=off           288.9 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 229.1 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 29999)
+Maximal degree checked reduced to 30100
+Exponentiation took 146.851890
+Current q 3
+Reducing q to 3
+Interval 30000..30125:
+   squares/products took 1.3 (wct 1.3), per term 0.010 (wct 0.010)
+   gcd 30000..30125 took 17.392857
+12338357 u30125
+== s=12338357 done in 166.4 s (126 degrees) ==
+error checking: 3 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+
+
+
+$ echo "12338357 u999999" > d1m.txt
+
+
+$ ./tsfactor_gpu 136279841 d1m.txt --m 42 --maxd 1000100 --out rb3 -v
+tsfactor_gpu 1.1 (round 14, GPU build)
+GCD backend: CERTIFIED half-gcd chain (GPU-offloaded mults, every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to rb3.ec.log
+1 survivors from d1m.txt
+GPU squaring kernel: k2 0.124 ms (fused 0.227, k4 0.125, k8 0.143; --sq-kernel to choose)
+GPU-assisted GCD: on (GPU mults >= 2097152 bits; NTL finish <= 4194304 bits)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      325.3 ms
+  fused tlv=2 blv=2 maxch=off           197.6 ms
+  fused tlv=2 blv=3 maxch=off           195.8 ms
+  fused tlv=2 blv=4 maxch=off           205.6 ms
+  fused tlv=3 blv=2 maxch=off           152.5 ms
+  fused tlv=3 blv=3 maxch=off           151.6 ms
+  fused tlv=3 blv=4 maxch=off           161.3 ms
+  fused tlv=4 blv=2 maxch=off           279.3 ms
+  fused tlv=4 blv=3 maxch=off           279.2 ms
+  fused tlv=4 blv=4 maxch=off           289.0 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 229.6 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB, +gcd hook ~610 MB
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 999999)
+Maximal degree checked reduced to 1000100
+Exponentiation took 244.143162 (h-table rebuilt from x^(2^1000000), residue 2f0ad6f634e15d82)
+Current q 3
+Reducing q to 3
+Interval 1000000..1000125:
+   squares/products took 1.3 (wct 1.3), per term 0.010 (wct 0.010)
+   gcd 1000000..1000125 took 17.467330
+12338357 u1000125
+== s=12338357 done in 263.8 s (126 degrees) ==
+error checking: 3 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 0 found, 1 u

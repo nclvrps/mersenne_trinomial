@@ -82,7 +82,10 @@ Some code may have been inspired by:
 
 // The release version of this build (a string; the CPU and GPU builds may
 // differ).  1.0: the first release (tsfactor round 13, 2026-11-30).
-#define TSFACTOR_GPU_VERSION "1.0"
+// 1.1 (round 14, 2026-12-01): small checkpoints (.ckps), h-tables rebuilt
+// from x^(2^k), checkpoint files as lists, no --pend-max (no speculation),
+// lines of any length.
+#define TSFACTOR_GPU_VERSION "1.1"
 #include "ts_cpu.h"     // the CPU backend: checked against TsGPU by --selftest
 
 // ---------------------------------------------------------------------------
@@ -208,6 +211,10 @@ struct TsGPU : TsDev {
     u64 *ecX = nullptr, *ecY = nullptr, *ecZ = nullptr;   // nw scratch each
     u64 *ecPart = nullptr;     // partial folds (3 * EC_NBLK_MAX * EC_NF)
     u64 *ecOut = nullptr;      // small result arena the host reads back
+    // round 14: rebuild registers (see TsDev::RB_*), allocated on first use
+    u64 *rbR[RB_NREG] = {nullptr, nullptr, nullptr, nullptr};
+    u64 *rbSpare = nullptr;    // the squaring's other buffer
+    u64 *rbFlag = nullptr;     // one word: the result of rb_zero4
     enum { ECO_CU = 0,                  // fold of the unreduced Horner sum
            ECO_T = EC_NF,               // 3 segment folds of the product
            ECO_A = 4 * EC_NF,           // fold of the reduced product
@@ -330,6 +337,7 @@ struct TsGPU : TsDev {
             cudaFree(ecZ); cudaFree(ecPart); cudaFree(ecOut);
             ecD = nullptr;
         }
+        rb_release();
         F.fini();
         m = 0;
     }
@@ -542,6 +550,20 @@ struct TsGPU : TsDev {
             square_slot(cur, oth);
             std::swap(cur, oth);
         }
+        return ec_verify_tail(cur, oth, t0);
+    }
+    // round 14: the same with y_k given (the rebuild's verified y)
+    bool ec_verify_table_reg(int i) override {
+        double t0 = ec_tic();
+        CUCHK(cudaMemcpy(ecY, rbR[i], nw * sizeof(u64),
+                         cudaMemcpyDeviceToDevice));
+        k_ec_flip_bit<<<1, 1>>>(ecY, 0);               // 1 + y_k
+        return ec_verify_tail(ecY, ecZ, t0);
+    }
+    // cur = 1 + y_k (cur, oth: ecY and ecZ in either order)
+    bool ec_verify_tail(u64 *cur, u64 *oth, double t0) {
+        int blocks, threads;
+        CudaFFT::launch_dims(nw, blocks, threads);
         CUCHK(cudaMemcpy(ecX, cur, nw * sizeof(u64),
                          cudaMemcpyDeviceToDevice));   // 1 + y_k
         for (int t = 0; t < m; t++) {
@@ -596,6 +618,101 @@ struct TsGPU : TsDev {
         CUCHK(cudaMemcpy(dst_base, src_base, (size_t)m * nw * sizeof(u64),
                          cudaMemcpyDeviceToDevice));
     }
+    // ---- round 14: rebuild registers and the table from y ----
+    void rb_ensure() {
+        if (rbSpare) return;
+        for (auto &p : rbR) dalloc(&p, nw);
+        dalloc(&rbSpare, nw);
+        CUCHK(cudaMalloc(&rbFlag, sizeof(u64)));
+    }
+    void rb_release() override {
+        if (!rbSpare) return;
+        for (auto &p : rbR) { cudaFree(p); p = nullptr; }
+        cudaFree(rbSpare);
+        cudaFree(rbFlag);
+        rbSpare = rbFlag = nullptr;
+    }
+    void rb_set_x(int i) override {
+        rb_ensure();
+        int blocks, threads;
+        CudaFFT::launch_dims(nw, blocks, threads);
+        k_set_zero<<<blocks, threads>>>(rbR[i], nw);
+        k_xor_x<<<1, 1>>>(rbR[i]);
+    }
+    void rb_copy(int dst, int src) override {
+        rb_ensure();
+        CUCHK(cudaMemcpy(rbR[dst], rbR[src], nw * sizeof(u64),
+                         cudaMemcpyDeviceToDevice));
+    }
+    void rb_xor(int dst, int src) override {
+        rb_ensure();
+        int blocks, threads;
+        CudaFFT::launch_dims(nw, blocks, threads);
+        k_xor_buf<<<blocks, threads>>>(rbR[dst], rbR[src], nw);
+    }
+    void rb_square(int i, u64 n) override {
+        rb_ensure();
+        for (u64 t = 0; t < n; t++) {
+            square_slot(rbR[i], rbSpare);
+            std::swap(rbR[i], rbSpare);
+        }
+    }
+    bool rb_zero4(int a, int b, int c, int d) override {
+        rb_ensure();
+        int blocks, threads;
+        CudaFFT::launch_dims(nw, blocks, threads);
+        k_ec_set_word<<<1, 1>>>(rbFlag, 0);
+        k_ec_or4<<<blocks, threads>>>(rbR[a], rbR[b], rbR[c], rbR[d], nw,
+                                      rbFlag);
+        u64 flag = 1;
+        CUCHK(cudaMemcpy(&flag, rbFlag, sizeof(u64), cudaMemcpyDeviceToHost));
+        return flag == 0;
+    }
+    void rb_to_host(int i, std::vector<u64> &out) override {
+        rb_ensure();
+        out.resize(nw);
+        CUCHK(cudaMemcpy(out.data(), rbR[i], nw * sizeof(u64),
+                         cudaMemcpyDeviceToHost));
+    }
+    void rb_flip(int i, u64 bit) override {
+        rb_ensure();
+        k_ec_flip_bit<<<1, 1>>>(rbR[i], bit);
+    }
+    // TsDev::table_from_reg.  y's forward transform is taken once and kept
+    // in dFB, so a product by y costs one forward and one inverse
+    // transform instead of two and one.
+    void table_from_reg(int i) override {
+        int blocks, threads, fb, ft, ob, ot;
+        CudaFFT::launch_dims(nw, blocks, threads);
+        CudaFFT::launch_dims(F.n, fb, ft);
+        CudaFFT::launch_dims(nw2, ob, ot);
+        const u64 *y = rbR[i];
+        const size_t ca = (size_t)((r + 31) >> 5);
+        k_pack<<<fb, ft>>>(y, nw, dFB, ca, F.n);
+        F.fwd(dFB);
+        for (int j = 0; j < m; j++)
+            k_set_zero<<<blocks, threads>>>(hslot(j), nw);
+        CUCHK(cudaMemcpy(hslot(0), y, nw * sizeof(u64),
+                         cudaMemcpyDeviceToDevice));   // E_1: e_1 = y
+        for (int t = 2; t <= m; t++) {
+            for (int j = 0; j <= t - 2; j++) {         // e_1..e_(t-1) squared
+                square_slot(hslot(j), dTmp);
+                CUCHK(cudaMemcpy(hslot(j), dTmp, nw * sizeof(u64),
+                                 cudaMemcpyDeviceToDevice));
+            }
+            for (int j = t - 1; j >= 1; j--) {         // e_(j+1) += y e_j
+                k_pack<<<fb, ft>>>(hslot(j - 1), nw, dFA, ca, F.n);
+                F.fwd(dFA);
+                k_pointwise<<<fb, ft>>>(dFA, dFB, F.n);
+                F.inv(dFA);
+                k_overlap_add<<<ob, ot>>>(dFA, 2 * ca - 1, dS0, nw2);
+                reduce_into(dTmp);
+                k_xor_buf<<<blocks, threads>>>(hslot(j), dTmp, nw);
+            }
+            k_xor_buf<<<blocks, threads>>>(hslot(0), y, nw);   // e_1 += y
+        }
+    }
+
     void hold_save() override { copy_h(dHold, dH[hcur]); }
     void hold_restore() override { copy_h(dH[hcur], dHold); }
     void h_to_host(std::vector<u64> &out) override {
@@ -1555,12 +1672,9 @@ struct GpuPlatform : TsPlatform {
                 "error checking %.0f MB%s\n", htab, fft, scr, ecm,
                 gpu_gcd ? ", +gcd hook ~610 MB" : "");
         double snap = (double)G.m * G.nw * 8 * mb;
-        long nsn = (P.hsnap_mb <= 0) ? 0 : (long)(P.hsnap_mb / snap);
-        if (P.hsnap_mb > 0 && nsn < 1) nsn = 1;
-        fprintf(stderr, "host memory: h-table snapshot %.0f MB each, up to "
-                "%ld kept (--hsnap-mb %ld)%s\n", snap, nsn, P.hsnap_mb,
-                nsn >= P.pend_max + 1 ? "" :
-                "  [< pend-max+1: a deep hit may need the slow rebuild]");
+        fprintf(stderr, "host memory: h-table copies %.0f MB each, up to 3 "
+                "at a time%s\n", snap,
+                P.hsnap_mb > 0 ? "" : " (--hsnap-mb 0: 2)");
     }
 };
 

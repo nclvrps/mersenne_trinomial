@@ -30,11 +30,14 @@ Versions of this modified file (not official gf2x versions):
         only on r computed once, vectorisable reduce loop, simpler
         interleave); the -Z option; no segmentation fault in
         get_certificate when the trinomial is primitive (also fixed in 2.02)
+  3.02  -h, --help, -? print the usage (exit status 0)
+  3.03  --version
+  3.04  --version prints its one line only (no banner before it)
 */
 
 /* Finds smallest irreducible factor of trinomial over GF(2) */
 
-#define GF2X_FACTOR_VERSION 3.03
+#define GF2X_FACTOR_VERSION 3.04
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1149,6 +1152,13 @@ main (int argc, char *argv[])
   int verbose = 0, primitive = 0, choose_m = 0;
 
   int mt = 1;
+
+  /* --version alone prints one line and nothing else (3.04) */
+  if (argc == 2 && strcmp (argv[1], "--version") == 0)
+    {
+      printf ("factor_ec %1.2f\n", GF2X_FACTOR_VERSION);
+      return 0;
+    }
 
   /* print whole command line */
   for (int i = 0; i < argc; i++)

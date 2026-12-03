@@ -1,0 +1,611 @@
+# d=55 on the RTX 2070 SUPER under WSL2, Ubuntu 26.04 on AMD Zen2 CPU
+
+# Round 9 executable
+Sun Nov  1 12:45:32 EST 2026
+2026-11-01 12:45:33.162618315 -0500 out55.ckpt.lock
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.6s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.7s, verified]
+  [tune d=55 on GPU 0, 132190564 classes, 39.9s: PH 1.227 ns/class, RR r5-order 0.596 ns/class, RR r9-order 0.583 ns/class, RR grouped 0.517 ns/class -> RR grouped]
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 40.5s), 8388608 chunks: [checkpoint: d=55 chunk 20228/8388608, delta 88 entries (0.00 MB) -> out55.ckpt, 0.08s, ~96.1 h to go]
+[checkpoint: d=55 chunk 42562/8388608, delta 198 entries (0.00 MB) -> out55.ckpt, 0.07s, ~95.9 h to go]
+[checkpoint: d=55 chunk 65223/8388608, delta 319 entries (0.00 MB) -> out55.ckpt, 0.06s, ~95.5 h to go]
+[checkpoint: d=55 chunk 86467/8388608, delta 442 entries (0.01 MB) -> out55.ckpt, 0.06s, ~95.2 h to go]
+[checkpoint: d=55 chunk 108486/8388608, delta 535 entries (0.01 MB) -> out55.ckpt, 0.06s, ~94.8 h to go]
+[checkpoint: d=55 chunk 130567/8388608, delta 634 entries (0.01 MB) -> out55.ckpt, 0.06s, ~94.5 h to go]
+.[~94.5 h to go][checkpoint: d=55 chunk 152646/8388608, delta 728 entries (0.01 MB) -> out55.ckpt, 0.06s, ~94.3 h to go]
+[checkpoint: d=55 chunk 174145/8388608, delta 838 entries (0.01 MB) -> out55.ckpt, 0.06s, ~94.0 h to go]
+[checkpoint: d=55 chunk 196808/8388608, delta 952 entries (0.01 MB) -> out55.ckpt, 0.06s, ~93.8 h to go]
+[checkpoint: d=55 chunk 218469/8388608, delta 1062 entries (0.02 MB) -> out55.ckpt, 0.06s, ~93.5 h to go]
+[checkpoint: d=55 chunk 240709/8388608, delta 1174 entries (0.02 MB) -> out55.ckpt, 0.06s, ~93.3 h to go]
+.[checkpoint: d=55 chunk 262341/8388608, delta 1269 entries (0.02 MB) -> out55.ckpt, 0.06s, ~93.0 h to go]
+[checkpoint: d=55 chunk 283590/8388608, delta 1382 entries (0.02 MB) -> out55.ckpt, 0.06s, ~92.7 h to go]
+[checkpoint: d=55 chunk 305988/8388608, delta 1488 entries (0.02 MB) -> out55.ckpt, 0.06s, ~92.5 h to go]
+[checkpoint: d=55 chunk 328001/8388608, delta 1567 entries (0.02 MB) -> out55.ckpt, 0.06s, ~92.2 h to go]
+^C
+[checkpoint: d=55 chunk 329029/8388608, delta 1570 entries (0.02 MB) -> out55.ckpt, 0.06s, ~92.2 h to go]
+stopping on request; run the same command again to continue
+2026-11-01 16:31:25.135738551 -0500 out55.ckpt
+Sun Nov  1 16:31:25 EST 2026
+
+# Round 9 executable
+Mon Nov  2 02:19:57 EST 2026
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-01 16:31, degree 55, chunk 329029 of 8388608, 13550.85s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 22.2s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 17.5s, verified]
+d=55: resuming at chunk 329029/8388608 (25611245286964 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 40.9s), 8388608 chunks: ===[checkpoint: d=55 chunk 350214/8388608, delta 1659 entries (0.03 MB) -> out55.ckpt, 0.09s, ~93.0 h to go]
+[checkpoint: d=55 chunk 371299/8388608, delta 1749 entries (0.03 MB) -> out55.ckpt, 0.07s, ~92.7 h to go]
+^C
+[checkpoint: d=55 chunk 381505/8388608, delta 1798 entries (0.03 MB) -> out55.ckpt, 0.08s, ~92.5 h to go]
+stopping on request; run the same command again to continue
+Mon Nov  2 02:57:14 EST 2026
+
+# Round 9 executable
+Mon Nov  2 03:28:43 EST 2026
+2026-11-02 03:28:43.955774624 -0500 out55.ckpt.lock
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-02 02:57, degree 55, chunk 381505 of 8388608, 15743.41s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.3s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 17.0s, verified]
+d=55: resuming at chunk 381505/8388608 (29729196321544 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 39.6s), 8388608 chunks: ===.[~91.7 h to go][checkpoint: d=55 chunk 402308/8388608, delta 1887 entries (0.03 MB) -> out55.ckpt, 0.08s, ~91.5 h to go]
+[checkpoint: d=55 chunk 424644/8388608, delta 1996 entries (0.03 MB) -> out55.ckpt, 0.06s, ~91.3 h to go]
+[checkpoint: d=55 chunk 446406/8388608, delta 2096 entries (0.03 MB) -> out55.ckpt, 0.08s, ~91.1 h to go]
+[checkpoint: d=55 chunk 467654/8388608, delta 2200 entries (0.03 MB) -> out55.ckpt, 0.07s, ~90.7 h to go]
+[checkpoint: d=55 chunk 489797/8388608, delta 2297 entries (0.04 MB) -> out55.ckpt, 0.05s, ~90.4 h to go]
+[checkpoint: d=55 chunk 511240/8388608, delta 2413 entries (0.04 MB) -> out55.ckpt, 0.06s, ~90.2 h to go]
+.[checkpoint: d=55 chunk 532936/8388608, delta 2519 entries (0.04 MB) -> out55.ckpt, 0.05s, ~89.9 h to go]
+[checkpoint: d=55 chunk 555272/8388608, delta 2630 entries (0.04 MB) -> out55.ckpt, 0.06s, ~89.6 h to go]
+[checkpoint: d=55 chunk 577990/8388608, delta 2747 entries (0.04 MB) -> out55.ckpt, 0.06s, ~89.4 h to go]
+[checkpoint: d=55 chunk 601027/8388608, delta 2861 entries (0.04 MB) -> out55.ckpt, 0.05s, ~89.2 h to go]
+[checkpoint: d=55 chunk 623042/8388608, delta 2976 entries (0.05 MB) -> out55.ckpt, 0.06s, ~88.9 h to go]
+[checkpoint: d=55 chunk 644804/8388608, delta 3078 entries (0.05 MB) -> out55.ckpt, 0.06s, ~88.6 h to go]
+.[checkpoint: d=55 chunk 667074/8388608, delta 3170 entries (0.05 MB) -> out55.ckpt, 0.06s, ~88.4 h to go]
+[checkpoint: d=55 chunk 689345/8388608, delta 3255 entries (0.05 MB) -> out55.ckpt, 0.07s, ~88.2 h to go]
+[checkpoint: d=55 chunk 711111/8388608, delta 3374 entries (0.05 MB) -> out55.ckpt, 0.05s, ~87.9 h to go]
+[checkpoint: d=55 chunk 733121/8388608, delta 3475 entries (0.05 MB) -> out55.ckpt, 0.05s, ~87.6 h to go]
+[checkpoint: d=55 chunk 755270/8388608, delta 3581 entries (0.05 MB) -> out55.ckpt, 0.05s, ~87.4 h to go]
+[checkpoint: d=55 chunk 777795/8388608, delta 3704 entries (0.06 MB) -> out55.ckpt, 0.05s, ~87.1 h to go]
+.[checkpoint: d=55 chunk 798660/8388608, delta 3814 entries (0.06 MB) -> out55.ckpt, 0.07s, ~86.9 h to go]
+[checkpoint: d=55 chunk 820295/8388608, delta 3914 entries (0.06 MB) -> out55.ckpt, 0.05s, ~86.6 h to go]
+[checkpoint: d=55 chunk 841928/8388608, delta 4005 entries (0.06 MB) -> out55.ckpt, 0.07s, ~86.4 h to go]
+[checkpoint: d=55 chunk 864008/8388608, delta 4116 entries (0.06 MB) -> out55.ckpt, 0.05s, ~86.1 h to go]
+[checkpoint: d=55 chunk 885571/8388608, delta 4229 entries (0.06 MB) -> out55.ckpt, 0.06s, ~85.9 h to go]
+[checkpoint: d=55 chunk 906949/8388608, delta 4333 entries (0.07 MB) -> out55.ckpt, 0.05s, ~85.6 h to go]
+.[checkpoint: d=55 chunk 929218/8388608, delta 4451 entries (0.07 MB) -> out55.ckpt, 0.06s, ~85.4 h to go]
+[checkpoint: d=55 chunk 951107/8388608, delta 4553 entries (0.07 MB) -> out55.ckpt, 0.06s, ~85.1 h to go]
+[checkpoint: d=55 chunk 972737/8388608, delta 4656 entries (0.07 MB) -> out55.ckpt, 0.07s, ~84.9 h to go]
+[checkpoint: d=55 chunk 994754/8388608, delta 4772 entries (0.07 MB) -> out55.ckpt, 0.07s, ~84.6 h to go]
+[checkpoint: d=55 chunk 1016584/8388608, delta 4880 entries (0.07 MB) -> out55.ckpt, 0.06s, ~84.4 h to go]
+[checkpoint: d=55 chunk 1038535/8388608, delta 4970 entries (0.08 MB) -> out55.ckpt, 0.05s, ~84.1 h to go]
+^C
+[checkpoint: d=55 chunk 1047880/8388608, delta 5011 entries (0.08 MB) -> out55.ckpt, 0.05s, ~84.0 h to go]
+stopping on request; run the same command again to continue
+2026-11-02 11:05:29.415713706 -0500 out55.ckpt
+Mon Nov  2 11:05:29 EST 2026
+
+# Round 10 executable from here on
+Mon Nov  2 20:07:35 EST 2026
+2026-11-02 20:07:35.829575357 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-02 11:05, degree 55, chunk 1047880 of 8388608, 43107.10s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+d=55: the checkpoint's choice, RR grouped, was made by an earlier round (6-9); tuning again (--no-tune keeps it)
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 22.3s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.8s, verified]
+  [tune d=55 on GPU 0, 132190564 classes, 42.0s: PH 1.235 ns/class, RR r5-order 0.622 ns/class, RR r9-order 0.590 ns/class, RR grouped 0.554 ns/class -> RR grouped]
+d=55: resuming at chunk 1047880/8388608 (81604497089628 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 42.5s), 8388608 chunks: ========.[~83.5 h to go][checkpoint: d=55 chunk 1068744/8388608, delta 5117 entries (0.08 MB) -> out55.ckpt, 0.08s, ~82.7 h to go]
+[checkpoint: d=55 chunk 1090760/8388608, delta 5210 entries (0.08 MB) -> out55.ckpt, 0.06s, ~82.3 h to go]
+[checkpoint: d=55 chunk 1113544/8388608, delta 5326 entries (0.08 MB) -> out55.ckpt, 0.06s, ~82.0 h to go]
+[checkpoint: d=55 chunk 1135560/8388608, delta 5441 entries (0.08 MB) -> out55.ckpt, 0.06s, ~81.8 h to go]
+[checkpoint: d=55 chunk 1158600/8388608, delta 5541 entries (0.08 MB) -> out55.ckpt, 0.06s, ~81.5 h to go]
+.[checkpoint: d=55 chunk 1180616/8388608, delta 5658 entries (0.09 MB) -> out55.ckpt, 0.08s, ~81.3 h to go]
+[checkpoint: d=55 chunk 1202376/8388608, delta 5761 entries (0.09 MB) -> out55.ckpt, 0.07s, ~81.0 h to go]
+[checkpoint: d=55 chunk 1224392/8388608, delta 5864 entries (0.09 MB) -> out55.ckpt, 0.06s, ~80.8 h to go]
+[checkpoint: d=55 chunk 1246664/8388608, delta 5958 entries (0.09 MB) -> out55.ckpt, 0.06s, ~80.5 h to go]
+[checkpoint: d=55 chunk 1269832/8388608, delta 6056 entries (0.09 MB) -> out55.ckpt, 0.06s, ~80.3 h to go]
+[checkpoint: d=55 chunk 1292552/8388608, delta 6196 entries (0.09 MB) -> out55.ckpt, 0.06s, ~80.0 h to go]
+.[checkpoint: d=55 chunk 1314440/8388608, delta 6293 entries (0.10 MB) -> out55.ckpt, 0.06s, ~79.8 h to go]
+[checkpoint: d=55 chunk 1335880/8388608, delta 6399 entries (0.10 MB) -> out55.ckpt, 0.06s, ~79.5 h to go]
+[checkpoint: d=55 chunk 1358280/8388608, delta 6509 entries (0.10 MB) -> out55.ckpt, 0.08s, ~79.3 h to go]
+[checkpoint: d=55 chunk 1380296/8388608, delta 6612 entries (0.10 MB) -> out55.ckpt, 0.08s, ~79.0 h to go]
+[checkpoint: d=55 chunk 1402824/8388608, delta 6728 entries (0.10 MB) -> out55.ckpt, 0.08s, ~78.8 h to go]
+[checkpoint: d=55 chunk 1424584/8388608, delta 6836 entries (0.10 MB) -> out55.ckpt, 0.08s, ~78.5 h to go]
+.[checkpoint: d=55 chunk 1446856/8388608, delta 6936 entries (0.11 MB) -> out55.ckpt, 0.08s, ~78.3 h to go]
+[checkpoint: d=55 chunk 1469384/8388608, delta 7051 entries (0.11 MB) -> out55.ckpt, 0.08s, ~78.1 h to go]
+[checkpoint: d=55 chunk 1492424/8388608, delta 7160 entries (0.11 MB) -> out55.ckpt, 0.08s, ~77.8 h to go]
+[checkpoint: d=55 chunk 1513928/8388608, delta 7281 entries (0.11 MB) -> out55.ckpt, 0.08s, ~77.6 h to go]
+[checkpoint: d=55 chunk 1536200/8388608, delta 7397 entries (0.11 MB) -> out55.ckpt, 0.06s, ~77.3 h to go]
+[checkpoint: d=55 chunk 1558024/8388608, delta 7503 entries (0.11 MB) -> out55.ckpt, 0.06s, ~77.0 h to go]
+.[checkpoint: d=55 chunk 1579464/8388608, delta 7599 entries (0.12 MB) -> out55.ckpt, 0.08s, ~76.8 h to go]
+[checkpoint: d=55 chunk 1601224/8388608, delta 7702 entries (0.12 MB) -> out55.ckpt, 0.06s, ~76.5 h to go]
+[checkpoint: d=55 chunk 1624392/8388608, delta 7810 entries (0.12 MB) -> out55.ckpt, 0.06s, ~76.3 h to go]
+[checkpoint: d=55 chunk 1646344/8388608, delta 7920 entries (0.12 MB) -> out55.ckpt, 0.06s, ~76.0 h to go]
+[checkpoint: d=55 chunk 1668552/8388608, delta 8025 entries (0.12 MB) -> out55.ckpt, 0.08s, ~75.8 h to go]
+[checkpoint: d=55 chunk 1690184/8388608, delta 8126 entries (0.12 MB) -> out55.ckpt, 0.08s, ~75.5 h to go]
+.[checkpoint: d=55 chunk 1711816/8388608, delta 8244 entries (0.13 MB) -> out55.ckpt, 0.07s, ~75.3 h to go]
+[checkpoint: d=55 chunk 1734728/8388608, delta 8343 entries (0.13 MB) -> out55.ckpt, 0.06s, ~75.0 h to go]
+[checkpoint: d=55 chunk 1756616/8388608, delta 8446 entries (0.13 MB) -> out55.ckpt, 0.06s, ~74.8 h to go]
+^C
+[checkpoint: d=55 chunk 1772680/8388608, delta 8537 entries (0.13 MB) -> out55.ckpt, 0.06s, ~74.6 h to go]
+stopping on request; run the same command again to continue
+2026-11-03 04:19:59.674533838 -0500 out55.ckpt
+Tue Nov  3 04:20:00 EST 2026
+
+$ date --rfc-3339 ns; nohup ./coarse_sieve 136279841 55 out55 --load out54.survivors.txt; date --rfc-3339 ns
+2026-11-03 06:20:33.278112111-05:00 # date --rfc-3339 ns
+2026-11-03 06:20:33.948772679 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-03 04:19, degree 55, chunk 1772680 of 8388608, 72606.65s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 22.8s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.2s, verified]
+d=55: resuming at chunk 1772680/8388608 (138366022587690 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 40.2s), 8388608 chunks: ==============[checkpoint: d=55 chunk 1794248/8388608, delta 8642 entries (0.13 MB) -> out55.ckpt, 0.08s, ~74.6 h to go]
+[checkpoint: d=55 chunk 1816904/8388608, delta 8760 entries (0.13 MB) -> out55.ckpt, 0.08s, ~74.2 h to go]
+.[~73.9 h to go][checkpoint: d=55 chunk 1839304/8388608, delta 8871 entries (0.14 MB) -> out55.ckpt, 0.05s, ~73.8 h to go]
+[checkpoint: d=55 chunk 1861064/8388608, delta 8969 entries (0.14 MB) -> out55.ckpt, 0.05s, ~73.5 h to go]
+[checkpoint: d=55 chunk 1884104/8388608, delta 9094 entries (0.14 MB) -> out55.ckpt, 0.07s, ~73.3 h to go]
+[checkpoint: d=55 chunk 1906888/8388608, delta 9190 entries (0.14 MB) -> out55.ckpt, 0.06s, ~73.0 h to go]
+[checkpoint: d=55 chunk 1929416/8388608, delta 9289 entries (0.14 MB) -> out55.ckpt, 0.05s, ~72.7 h to go]
+[checkpoint: d=55 chunk 1950280/8388608, delta 9384 entries (0.14 MB) -> out55.ckpt, 0.05s, ~72.5 h to go]
+.[checkpoint: d=55 chunk 1972168/8388608, delta 9486 entries (0.14 MB) -> out55.ckpt, 0.05s, ~72.2 h to go]
+[checkpoint: d=55 chunk 1994824/8388608, delta 9575 entries (0.15 MB) -> out55.ckpt, 0.07s, ~71.9 h to go]
+[checkpoint: d=55 chunk 2017224/8388608, delta 9683 entries (0.15 MB) -> out55.ckpt, 0.05s, ~71.7 h to go]
+[checkpoint: d=55 chunk 2039240/8388608, delta 9771 entries (0.15 MB) -> out55.ckpt, 0.06s, ~71.4 h to go]
+[checkpoint: d=55 chunk 2061768/8388608, delta 9881 entries (0.15 MB) -> out55.ckpt, 0.05s, ~71.2 h to go]
+[checkpoint: d=55 chunk 2084552/8388608, delta 9991 entries (0.15 MB) -> out55.ckpt, 0.05s, ~70.9 h to go]
+.[checkpoint: d=55 chunk 2106632/8388608, delta 10114 entries (0.15 MB) -> out55.ckpt, 0.07s, ~70.7 h to go]
+[checkpoint: d=55 chunk 2129416/8388608, delta 10231 entries (0.16 MB) -> out55.ckpt, 0.06s, ~70.4 h to go]
+[checkpoint: d=55 chunk 2152456/8388608, delta 10349 entries (0.16 MB) -> out55.ckpt, 0.07s, ~70.2 h to go]
+[checkpoint: d=55 chunk 2174280/8388608, delta 10453 entries (0.16 MB) -> out55.ckpt, 0.05s, ~69.9 h to go]
+[checkpoint: d=55 chunk 2196040/8388608, delta 10541 entries (0.16 MB) -> out55.ckpt, 0.05s, ~69.7 h to go]
+^C
+[checkpoint: d=55 chunk 2208104/8388608, delta 10589 entries (0.16 MB) -> out55.ckpt, 0.05s, ~69.5 h to go]
+stopping on request; run the same command again to continue
+2026-11-03 11:14:24.742682447 -0500 out55.ckpt
+2026-11-03 11:14:24.991568798-05:00
+
+2026-11-03 21:16:51.580637444-05:00
+2026-11-03 21:16:52.458191930 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-03 11:14, degree 55, chunk 2208104 of 8388608, 90195.64s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.8s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.4s, verified]
+d=55: resuming at chunk 2208104/8388608 (172283684911870 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 39.4s), 8388608 chunks: =================.[~69.4 h to go][checkpoint: d=55 chunk 2229192/8388608, delta 10705 entries (0.16 MB) -> out55.ckpt, 0.08s, ~69.3 h to go]
+[checkpoint: d=55 chunk 2252104/8388608, delta 10805 entries (0.16 MB) -> out55.ckpt, 0.06s, ~69.1 h to go]
+[checkpoint: d=55 chunk 2274760/8388608, delta 10916 entries (0.17 MB) -> out55.ckpt, 0.06s, ~68.9 h to go]
+[checkpoint: d=55 chunk 2297288/8388608, delta 11035 entries (0.17 MB) -> out55.ckpt, 0.06s, ~68.6 h to go]
+[checkpoint: d=55 chunk 2319560/8388608, delta 11141 entries (0.17 MB) -> out55.ckpt, 0.07s, ~68.4 h to go]
+[checkpoint: d=55 chunk 2342216/8388608, delta 11257 entries (0.17 MB) -> out55.ckpt, 0.08s, ~68.1 h to go]
+.[checkpoint: d=55 chunk 2363464/8388608, delta 11349 entries (0.17 MB) -> out55.ckpt, 0.06s, ~67.9 h to go]
+[checkpoint: d=55 chunk 2385096/8388608, delta 11453 entries (0.17 MB) -> out55.ckpt, 0.06s, ~67.6 h to go]
+[checkpoint: d=55 chunk 2407624/8388608, delta 11569 entries (0.18 MB) -> out55.ckpt, 0.06s, ~67.4 h to go]
+[checkpoint: d=55 chunk 2429768/8388608, delta 11696 entries (0.18 MB) -> out55.ckpt, 0.06s, ~67.1 h to go]
+[checkpoint: d=55 chunk 2452168/8388608, delta 11804 entries (0.18 MB) -> out55.ckpt, 0.06s, ~66.9 h to go]
+[checkpoint: d=55 chunk 2473928/8388608, delta 11893 entries (0.18 MB) -> out55.ckpt, 0.05s, ~66.6 h to go]
+.[checkpoint: d=55 chunk 2496456/8388608, delta 11978 entries (0.18 MB) -> out55.ckpt, 0.07s, ~66.4 h to go]
+[checkpoint: d=55 chunk 2519816/8388608, delta 12099 entries (0.18 MB) -> out55.ckpt, 0.06s, ~66.1 h to go]
+[checkpoint: d=55 chunk 2542024/8388608, delta 12220 entries (0.19 MB) -> out55.ckpt, 0.06s, ~65.9 h to go]
+[checkpoint: d=55 chunk 2563784/8388608, delta 12314 entries (0.19 MB) -> out55.ckpt, 0.05s, ~65.6 h to go]
+[checkpoint: d=55 chunk 2586568/8388608, delta 12413 entries (0.19 MB) -> out55.ckpt, 0.06s, ~65.3 h to go]
+[checkpoint: d=55 chunk 2608328/8388608, delta 12540 entries (0.19 MB) -> out55.ckpt, 0.05s, ~65.1 h to go]
+.[checkpoint: d=55 chunk 2630216/8388608, delta 12642 entries (0.19 MB) -> out55.ckpt, 0.06s, ~64.8 h to go]
+[checkpoint: d=55 chunk 2653640/8388608, delta 12744 entries (0.19 MB) -> out55.ckpt, 0.06s, ~64.6 h to go]
+[checkpoint: d=55 chunk 2676936/8388608, delta 12849 entries (0.20 MB) -> out55.ckpt, 0.06s, ~64.3 h to go]
+[checkpoint: d=55 chunk 2699464/8388608, delta 12962 entries (0.20 MB) -> out55.ckpt, 0.05s, ~64.1 h to go]
+[checkpoint: d=55 chunk 2721480/8388608, delta 13069 entries (0.20 MB) -> out55.ckpt, 0.06s, ~63.8 h to go]
+[checkpoint: d=55 chunk 2743624/8388608, delta 13192 entries (0.20 MB) -> out55.ckpt, 0.05s, ~63.6 h to go]
+.[checkpoint: d=55 chunk 2766328/8388608, delta 13290 entries (0.20 MB) -> out55.ckpt, 0.06s, ~63.3 h to go]
+[checkpoint: d=55 chunk 2788712/8388608, delta 13402 entries (0.20 MB) -> out55.ckpt, 0.06s, ~63.1 h to go]
+[checkpoint: d=55 chunk 2810888/8388608, delta 13520 entries (0.21 MB) -> out55.ckpt, 0.08s, ~62.8 h to go]
+[checkpoint: d=55 chunk 2833096/8388608, delta 13636 entries (0.21 MB) -> out55.ckpt, 0.07s, ~62.6 h to go]
+[checkpoint: d=55 chunk 2854984/8388608, delta 13746 entries (0.21 MB) -> out55.ckpt, 0.06s, ~62.3 h to go]
+[checkpoint: d=55 chunk 2878024/8388608, delta 13836 entries (0.21 MB) -> out55.ckpt, 0.08s, ~62.1 h to go]
+.[checkpoint: d=55 chunk 2899912/8388608, delta 13925 entries (0.21 MB) -> out55.ckpt, 0.08s, ~61.8 h to go]
+[checkpoint: d=55 chunk 2921928/8388608, delta 14040 entries (0.21 MB) -> out55.ckpt, 0.08s, ~61.6 h to go]
+[checkpoint: d=55 chunk 2944328/8388608, delta 14140 entries (0.22 MB) -> out55.ckpt, 0.08s, ~61.3 h to go]
+[checkpoint: d=55 chunk 2965832/8388608, delta 14243 entries (0.22 MB) -> out55.ckpt, 0.08s, ~61.1 h to go]
+[checkpoint: d=55 chunk 2987848/8388608, delta 14327 entries (0.22 MB) -> out55.ckpt, 0.07s, ~60.8 h to go]
+^C
+[checkpoint: d=55 chunk 2988168/8388608, delta 14330 entries (0.22 MB) -> out55.ckpt, 0.06s, ~60.8 h to go]
+stopping on request; run the same command again to continue
+2026-11-04 06:03:40.054566823 -0500 out55.ckpt
+2026-11-04 06:03:40.312689118-05:00
+
+2026-11-04 09:21:49.576893365-05:00
+2026-11-04 09:21:50.280481427 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-04 06:03, degree 55, chunk 2988168 of 8388608, 121762.14s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.6s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.8s, verified]
+d=55: resuming at chunk 2988168/8388608 (233106833843406 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 39.6s), 8388608 chunks: =======================[checkpoint: d=55 chunk 3008840/8388608, delta 14419 entries (0.22 MB) -> out55.ckpt, 0.09s, ~60.4 h to go]
+.[~60.4 h to go][checkpoint: d=55 chunk 3030664/8388608, delta 14533 entries (0.22 MB) -> out55.ckpt, 0.06s, ~60.2 h to go]
+[checkpoint: d=55 chunk 3052808/8388608, delta 14626 entries (0.22 MB) -> out55.ckpt, 0.06s, ~59.9 h to go]
+[checkpoint: d=55 chunk 3075272/8388608, delta 14735 entries (0.22 MB) -> out55.ckpt, 0.08s, ~59.8 h to go]
+[checkpoint: d=55 chunk 3097288/8388608, delta 14857 entries (0.23 MB) -> out55.ckpt, 0.08s, ~59.6 h to go]
+[checkpoint: d=55 chunk 3119048/8388608, delta 14958 entries (0.23 MB) -> out55.ckpt, 0.06s, ~59.3 h to go]
+[checkpoint: d=55 chunk 3141384/8388608, delta 15082 entries (0.23 MB) -> out55.ckpt, 0.06s, ~59.0 h to go]
+.[checkpoint: d=55 chunk 3162824/8388608, delta 15192 entries (0.23 MB) -> out55.ckpt, 0.06s, ~58.8 h to go]
+[checkpoint: d=55 chunk 3185096/8388608, delta 15307 entries (0.23 MB) -> out55.ckpt, 0.06s, ~58.5 h to go]
+[checkpoint: d=55 chunk 3207176/8388608, delta 15404 entries (0.24 MB) -> out55.ckpt, 0.08s, ~58.2 h to go]
+[checkpoint: d=55 chunk 3229256/8388608, delta 15501 entries (0.24 MB) -> out55.ckpt, 0.07s, ~58.0 h to go]
+[checkpoint: d=55 chunk 3251464/8388608, delta 15604 entries (0.24 MB) -> out55.ckpt, 0.06s, ~57.7 h to go]
+[checkpoint: d=55 chunk 3273416/8388608, delta 15711 entries (0.24 MB) -> out55.ckpt, 0.06s, ~57.5 h to go]
+.[checkpoint: d=55 chunk 3295560/8388608, delta 15824 entries (0.24 MB) -> out55.ckpt, 0.06s, ~57.2 h to go]
+[checkpoint: d=55 chunk 3317704/8388608, delta 15941 entries (0.24 MB) -> out55.ckpt, 0.06s, ~57.0 h to go]
+[checkpoint: d=55 chunk 3340552/8388608, delta 16056 entries (0.25 MB) -> out55.ckpt, 0.06s, ~56.7 h to go]
+[checkpoint: d=55 chunk 3363016/8388608, delta 16140 entries (0.25 MB) -> out55.ckpt, 0.06s, ~56.5 h to go]
+[checkpoint: d=55 chunk 3385928/8388608, delta 16269 entries (0.25 MB) -> out55.ckpt, 0.06s, ~56.2 h to go]
+.[checkpoint: d=55 chunk 3408072/8388608, delta 16367 entries (0.25 MB) -> out55.ckpt, 0.06s, ~56.0 h to go]
+[checkpoint: d=55 chunk 3429960/8388608, delta 16471 entries (0.25 MB) -> out55.ckpt, 0.06s, ~55.7 h to go]
+[checkpoint: d=55 chunk 3453128/8388608, delta 16577 entries (0.25 MB) -> out55.ckpt, 0.06s, ~55.5 h to go]
+[checkpoint: d=55 chunk 3475400/8388608, delta 16702 entries (0.25 MB) -> out55.ckpt, 0.06s, ~55.2 h to go]
+[checkpoint: d=55 chunk 3497928/8388608, delta 16794 entries (0.26 MB) -> out55.ckpt, 0.06s, ~55.0 h to go]
+[checkpoint: d=55 chunk 3519816/8388608, delta 16903 entries (0.26 MB) -> out55.ckpt, 0.06s, ~54.7 h to go]
+.[checkpoint: d=55 chunk 3542344/8388608, delta 17034 entries (0.26 MB) -> out55.ckpt, 0.08s, ~54.5 h to go]
+[checkpoint: d=55 chunk 3565512/8388608, delta 17146 entries (0.26 MB) -> out55.ckpt, 0.07s, ~54.2 h to go]
+[checkpoint: d=55 chunk 3587656/8388608, delta 17230 entries (0.26 MB) -> out55.ckpt, 0.06s, ~54.0 h to go]
+[checkpoint: d=55 chunk 3609224/8388608, delta 17353 entries (0.26 MB) -> out55.ckpt, 0.06s, ~53.7 h to go]
+[checkpoint: d=55 chunk 3631432/8388608, delta 17451 entries (0.27 MB) -> out55.ckpt, 0.06s, ~53.5 h to go]
+^C
+[checkpoint: d=55 chunk 3634120/8388608, delta 17465 entries (0.27 MB) -> out55.ckpt, 0.06s, ~53.4 h to go]
+stopping on request; run the same command again to continue
+2026-11-04 16:39:42.694164794 -0500 out55.ckpt
+2026-11-04 16:39:42.972439606-05:00
+
+2026-11-04 23:06:14.514466492-05:00
+2026-11-04 23:06:15.207070661 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-04 16:39, degree 55, chunk 3634120 of 8388608, 147993.33s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.5s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.6s, verified]
+d=55: resuming at chunk 3634120/8388608 (283742342431316 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 39.3s), 8388608 chunks: ============================[checkpoint: d=55 chunk 3654984/8388608, delta 17588 entries (0.27 MB) -> out55.ckpt, 0.08s, ~53.5 h to go]
+.[~53.3 h to go][checkpoint: d=55 chunk 3676104/8388608, delta 17700 entries (0.27 MB) -> out55.ckpt, 0.08s, ~53.2 h to go]
+[checkpoint: d=55 chunk 3698504/8388608, delta 17812 entries (0.27 MB) -> out55.ckpt, 0.06s, ~52.9 h to go]
+[checkpoint: d=55 chunk 3721224/8388608, delta 17920 entries (0.27 MB) -> out55.ckpt, 0.08s, ~52.7 h to go]
+[checkpoint: d=55 chunk 3743496/8388608, delta 18024 entries (0.28 MB) -> out55.ckpt, 0.08s, ~52.4 h to go]
+[checkpoint: d=55 chunk 3765960/8388608, delta 18136 entries (0.28 MB) -> out55.ckpt, 0.06s, ~52.1 h to go]
+[checkpoint: d=55 chunk 3788040/8388608, delta 18239 entries (0.28 MB) -> out55.ckpt, 0.06s, ~51.9 h to go]
+.[checkpoint: d=55 chunk 3810760/8388608, delta 18327 entries (0.28 MB) -> out55.ckpt, 0.06s, ~51.6 h to go]
+[checkpoint: d=55 chunk 3833288/8388608, delta 18432 entries (0.28 MB) -> out55.ckpt, 0.06s, ~51.3 h to go]
+[checkpoint: d=55 chunk 3855048/8388608, delta 18534 entries (0.28 MB) -> out55.ckpt, 0.06s, ~51.1 h to go]
+[checkpoint: d=55 chunk 3876808/8388608, delta 18639 entries (0.28 MB) -> out55.ckpt, 0.06s, ~50.8 h to go]
+[checkpoint: d=55 chunk 3899528/8388608, delta 18753 entries (0.29 MB) -> out55.ckpt, 0.06s, ~50.6 h to go]
+[checkpoint: d=55 chunk 3922888/8388608, delta 18855 entries (0.29 MB) -> out55.ckpt, 0.06s, ~50.3 h to go]
+.[checkpoint: d=55 chunk 3944776/8388608, delta 18962 entries (0.29 MB) -> out55.ckpt, 0.06s, ~50.0 h to go]
+[checkpoint: d=55 chunk 3966920/8388608, delta 19077 entries (0.29 MB) -> out55.ckpt, 0.06s, ~49.8 h to go]
+[checkpoint: d=55 chunk 3990472/8388608, delta 19190 entries (0.29 MB) -> out55.ckpt, 0.06s, ~49.5 h to go]
+[checkpoint: d=55 chunk 4012680/8388608, delta 19306 entries (0.29 MB) -> out55.ckpt, 0.06s, ~49.3 h to go]
+[checkpoint: d=55 chunk 4034760/8388608, delta 19412 entries (0.30 MB) -> out55.ckpt, 0.06s, ~49.0 h to go]
+[checkpoint: d=55 chunk 4056904/8388608, delta 19518 entries (0.30 MB) -> out55.ckpt, 0.06s, ~48.8 h to go]
+.[checkpoint: d=55 chunk 4079176/8388608, delta 19628 entries (0.30 MB) -> out55.ckpt, 0.06s, ~48.5 h to go]
+[checkpoint: d=55 chunk 4101448/8388608, delta 19745 entries (0.30 MB) -> out55.ckpt, 0.06s, ~48.3 h to go]
+[checkpoint: d=55 chunk 4123656/8388608, delta 19844 entries (0.30 MB) -> out55.ckpt, 0.06s, ~48.0 h to go]
+[checkpoint: d=55 chunk 4145480/8388608, delta 19950 entries (0.30 MB) -> out55.ckpt, 0.06s, ~47.8 h to go]
+[checkpoint: d=55 chunk 4167272/8388608, delta 20041 entries (0.31 MB) -> out55.ckpt, 0.06s, ~47.5 h to go]
+[checkpoint: d=55 chunk 4190152/8388608, delta 20149 entries (0.31 MB) -> out55.ckpt, 0.06s, ~47.3 h to go]
+.[checkpoint: d=55 chunk 4212488/8388608, delta 20271 entries (0.31 MB) -> out55.ckpt, 0.06s, ~47.0 h to go]
+[checkpoint: d=55 chunk 4235016/8388608, delta 20370 entries (0.31 MB) -> out55.ckpt, 0.06s, ~46.8 h to go]
+[checkpoint: d=55 chunk 4257992/8388608, delta 20464 entries (0.31 MB) -> out55.ckpt, 0.06s, ~46.5 h to go]
+[checkpoint: d=55 chunk 4279496/8388608, delta 20567 entries (0.31 MB) -> out55.ckpt, 0.06s, ~46.3 h to go]
+[checkpoint: d=55 chunk 4302280/8388608, delta 20658 entries (0.32 MB) -> out55.ckpt, 0.06s, ~46.0 h to go]
+[checkpoint: d=55 chunk 4324808/8388608, delta 20766 entries (0.32 MB) -> out55.ckpt, 0.07s, ~45.8 h to go]
+^C
+[checkpoint: d=55 chunk 4325320/8388608, delta 20766 entries (0.32 MB) -> out55.ckpt, 0.06s, ~45.8 h to go]
+stopping on request; run the same command again to continue
+2026-11-05 06:53:04.776369177 -0500 out55.ckpt
+2026-11-05 06:53:05.050833634-05:00
+
+2026-11-05 13:14:43.837128310-05:00
+2026-11-05 13:14:44.525821075 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-05 06:53, degree 55, chunk 4325320 of 8388608, 175961.97s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.6s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.8s, verified]
+d=55: resuming at chunk 4325320/8388608 (337644922694862 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 39.6s), 8388608 chunks: =================================.[checkpoint: d=55 chunk 4346632/8388608, delta 20871 entries (0.32 MB) -> out55.ckpt, 0.08s, ~45.4 h to go]
+[checkpoint: d=55 chunk 4368456/8388608, delta 20973 entries (0.32 MB) -> out55.ckpt, 0.06s, ~45.1 h to go]
+[checkpoint: d=55 chunk 4391624/8388608, delta 21078 entries (0.32 MB) -> out55.ckpt, 0.06s, ~44.9 h to go]
+[checkpoint: d=55 chunk 4413640/8388608, delta 21203 entries (0.32 MB) -> out55.ckpt, 0.06s, ~44.6 h to go]
+[checkpoint: d=55 chunk 4436744/8388608, delta 21311 entries (0.33 MB) -> out55.ckpt, 0.06s, ~44.4 h to go]
+.[~44.2 h to go][checkpoint: d=55 chunk 4458856/8388608, delta 21442 entries (0.33 MB) -> out55.ckpt, 0.06s, ~44.1 h to go]
+[checkpoint: d=55 chunk 4481032/8388608, delta 21534 entries (0.33 MB) -> out55.ckpt, 0.06s, ~43.9 h to go]
+[checkpoint: d=55 chunk 4504392/8388608, delta 21643 entries (0.33 MB) -> out55.ckpt, 0.06s, ~43.6 h to go]
+[checkpoint: d=55 chunk 4526408/8388608, delta 21747 entries (0.33 MB) -> out55.ckpt, 0.06s, ~43.4 h to go]
+[checkpoint: d=55 chunk 4549576/8388608, delta 21870 entries (0.33 MB) -> out55.ckpt, 0.06s, ~43.1 h to go]
+[checkpoint: d=55 chunk 4571496/8388608, delta 21981 entries (0.34 MB) -> out55.ckpt, 0.06s, ~42.9 h to go]
+.[checkpoint: d=55 chunk 4594408/8388608, delta 22086 entries (0.34 MB) -> out55.ckpt, 0.07s, ~42.7 h to go]
+[checkpoint: d=55 chunk 4617032/8388608, delta 22194 entries (0.34 MB) -> out55.ckpt, 0.06s, ~42.4 h to go]
+[checkpoint: d=55 chunk 4639080/8388608, delta 22298 entries (0.34 MB) -> out55.ckpt, 0.06s, ~42.2 h to go]
+[checkpoint: d=55 chunk 4660424/8388608, delta 22411 entries (0.34 MB) -> out55.ckpt, 0.06s, ~41.9 h to go]
+[checkpoint: d=55 chunk 4683272/8388608, delta 22518 entries (0.34 MB) -> out55.ckpt, 0.06s, ~41.6 h to go]
+[checkpoint: d=55 chunk 4705224/8388608, delta 22613 entries (0.35 MB) -> out55.ckpt, 0.06s, ~41.4 h to go]
+.[checkpoint: d=55 chunk 4726856/8388608, delta 22714 entries (0.35 MB) -> out55.ckpt, 0.08s, ~41.1 h to go]
+[checkpoint: d=55 chunk 4749128/8388608, delta 22828 entries (0.35 MB) -> out55.ckpt, 0.06s, ~40.9 h to go]
+[checkpoint: d=55 chunk 4772552/8388608, delta 22927 entries (0.35 MB) -> out55.ckpt, 0.06s, ~40.6 h to go]
+[checkpoint: d=55 chunk 4795208/8388608, delta 23038 entries (0.35 MB) -> out55.ckpt, 0.06s, ~40.4 h to go]
+^C
+[checkpoint: d=55 chunk 4804296/8388608, delta 23081 entries (0.35 MB) -> out55.ckpt, 0.06s, ~40.3 h to go]
+stopping on request; run the same command again to continue
+2026-11-05 18:36:38.265138255 -0500 out55.ckpt
+2026-11-05 18:36:38.517793873-05:00
+
+# In this segment, I accidentally ran coarse_sieve while another program was running on CPU on four (out of six) cores,
+# and yet another program was using the GPU heavily, hence the very high "to go" time
+2026-11-06 05:00:54.996503242-05:00
+2026-11-06 05:00:55.749867461 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-05 18:36, degree 55, chunk 4804296 of 8388608, 195234.25s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 35.7s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.2s, fill 21.9s, verified]
+d=55: resuming at chunk 4804296/8388608 (374871673342748 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 58.9s), 8388608 chunks: =====================================[checkpoint: d=55 chunk 4815368/8388608, delta 23142 entries (0.35 MB) -> out55.ckpt, 0.81s, ~76.3 h to go]
+^C
+[checkpoint: d=55 chunk 4816136/8388608, delta 23147 entries (0.35 MB) -> out55.ckpt, 0.20s, ~78.6 h to go]
+stopping on request; run the same command again to continue
+2026-11-06 05:17:12.819557769 -0500 out55.ckpt
+2026-11-06 05:17:13.230602235-05:00
+
+# In this segment, I ran coarse_sieve in the usual way, without running other programs simultaneously
+2026-11-06 10:24:23.777631608-05:00
+2026-11-06 10:24:24.444613796 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-06 05:17, degree 55, chunk 4816136 of 8388608, 196150.15s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 21.8s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 16.9s, verified]
+d=55: resuming at chunk 4816136/8388608 (375775174927188 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 39.9s), 8388608 chunks: =====================================[checkpoint: d=55 chunk 4836840/8388608, delta 23258 entries (0.36 MB) -> out55.ckpt, 0.08s, ~40.0 h to go]
+.[~39.9 h to go][checkpoint: d=55 chunk 4859912/8388608, delta 23370 entries (0.36 MB) -> out55.ckpt, 0.08s, ~39.8 h to go]
+[checkpoint: d=55 chunk 4882696/8388608, delta 23487 entries (0.36 MB) -> out55.ckpt, 0.07s, ~39.5 h to go]
+[checkpoint: d=55 chunk 4904968/8388608, delta 23587 entries (0.36 MB) -> out55.ckpt, 0.06s, ~39.3 h to go]
+[checkpoint: d=55 chunk 4927688/8388608, delta 23714 entries (0.36 MB) -> out55.ckpt, 0.06s, ~39.0 h to go]
+[checkpoint: d=55 chunk 4949576/8388608, delta 23822 entries (0.36 MB) -> out55.ckpt, 0.06s, ~38.7 h to go]
+[checkpoint: d=55 chunk 4972488/8388608, delta 23945 entries (0.37 MB) -> out55.ckpt, 0.06s, ~38.5 h to go]
+.[checkpoint: d=55 chunk 4993352/8388608, delta 24051 entries (0.37 MB) -> out55.ckpt, 0.07s, ~38.2 h to go]
+[checkpoint: d=55 chunk 5015240/8388608, delta 24161 entries (0.37 MB) -> out55.ckpt, 0.08s, ~38.0 h to go]
+[checkpoint: d=55 chunk 5037768/8388608, delta 24265 entries (0.37 MB) -> out55.ckpt, 0.07s, ~37.7 h to go]
+^C
+[checkpoint: d=55 chunk 5040840/8388608, delta 24278 entries (0.37 MB) -> out55.ckpt, 0.06s, ~37.7 h to go]
+stopping on request; run the same command again to continue
+2026-11-06 12:56:49.993160429 -0500 out55.ckpt
+2026-11-06 12:56:50.253723543-05:00
+
+# In this segment and the remaining segments until completion,
+# I intentionally let another program run on CPU on four (out of six) cores,
+# which shouldn't affect the timing, since COARSE_SYNC=poll (the default on WSL2).
+# No other CUDA programs were running, and no browser windows were active.
+2026-11-06 15:53:28.687489179-05:00
+2026-11-06 15:53:29.279252473 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-06 12:56, degree 55, chunk 5040840 of 8388608, 205254.05s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 42.7s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 19.6s, verified]
+d=55: resuming at chunk 5040840/8388608 (393337275098540 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 64.0s), 8388608 chunks: =======================================[checkpoint: d=55 chunk 5061064/8388608, delta 24364 entries (0.37 MB) -> out55.ckpt, 0.13s, ~37.4 h to go]
+[checkpoint: d=55 chunk 5082888/8388608, delta 24464 entries (0.37 MB) -> out55.ckpt, 0.11s, ~37.3 h to go]
+[checkpoint: d=55 chunk 5104840/8388608, delta 24569 entries (0.38 MB) -> out55.ckpt, 0.10s, ~37.0 h to go]
+.[~36.9 h to go][checkpoint: d=55 chunk 5127112/8388608, delta 24668 entries (0.38 MB) -> out55.ckpt, 0.21s, ~36.7 h to go]
+[checkpoint: d=55 chunk 5149384/8388608, delta 24751 entries (0.38 MB) -> out55.ckpt, 0.14s, ~36.5 h to go]
+[checkpoint: d=55 chunk 5171272/8388608, delta 24859 entries (0.38 MB) -> out55.ckpt, 0.10s, ~36.2 h to go]
+[checkpoint: d=55 chunk 5193800/8388608, delta 24949 entries (0.38 MB) -> out55.ckpt, 0.13s, ~36.0 h to go]
+[checkpoint: d=55 chunk 5215848/8388608, delta 25058 entries (0.38 MB) -> out55.ckpt, 0.12s, ~35.7 h to go]
+[checkpoint: d=55 chunk 5238728/8388608, delta 25146 entries (0.38 MB) -> out55.ckpt, 0.23s, ~35.5 h to go]
+.[checkpoint: d=55 chunk 5260232/8388608, delta 25258 entries (0.39 MB) -> out55.ckpt, 0.19s, ~35.2 h to go]
+[checkpoint: d=55 chunk 5282376/8388608, delta 25361 entries (0.39 MB) -> out55.ckpt, 0.12s, ~35.0 h to go]
+[checkpoint: d=55 chunk 5304520/8388608, delta 25475 entries (0.39 MB) -> out55.ckpt, 0.16s, ~34.8 h to go]
+[checkpoint: d=55 chunk 5326280/8388608, delta 25566 entries (0.39 MB) -> out55.ckpt, 0.12s, ~34.5 h to go]
+[checkpoint: d=55 chunk 5348936/8388608, delta 25672 entries (0.39 MB) -> out55.ckpt, 0.10s, ~34.3 h to go]
+[checkpoint: d=55 chunk 5372360/8388608, delta 25786 entries (0.39 MB) -> out55.ckpt, 0.10s, ~34.0 h to go]
+.[checkpoint: d=55 chunk 5394248/8388608, delta 25889 entries (0.40 MB) -> out55.ckpt, 0.09s, ~33.8 h to go]
+[checkpoint: d=55 chunk 5416136/8388608, delta 25996 entries (0.40 MB) -> out55.ckpt, 0.14s, ~33.5 h to go]
+[checkpoint: d=55 chunk 5438792/8388608, delta 26092 entries (0.40 MB) -> out55.ckpt, 0.09s, ~33.3 h to go]
+[checkpoint: d=55 chunk 5461448/8388608, delta 26192 entries (0.40 MB) -> out55.ckpt, 0.15s, ~33.0 h to go]
+[checkpoint: d=55 chunk 5484296/8388608, delta 26311 entries (0.40 MB) -> out55.ckpt, 0.21s, ~32.8 h to go]
+.[checkpoint: d=55 chunk 5506248/8388608, delta 26422 entries (0.40 MB) -> out55.ckpt, 0.23s, ~32.5 h to go]
+[checkpoint: d=55 chunk 5528008/8388608, delta 26527 entries (0.40 MB) -> out55.ckpt, 0.09s, ~32.3 h to go]
+[checkpoint: d=55 chunk 5550152/8388608, delta 26643 entries (0.41 MB) -> out55.ckpt, 0.11s, ~32.0 h to go]
+[checkpoint: d=55 chunk 5572040/8388608, delta 26755 entries (0.41 MB) -> out55.ckpt, 0.09s, ~31.7 h to go]
+[checkpoint: d=55 chunk 5594184/8388608, delta 26844 entries (0.41 MB) -> out55.ckpt, 0.09s, ~31.5 h to go]
+[checkpoint: d=55 chunk 5616392/8388608, delta 26954 entries (0.41 MB) -> out55.ckpt, 0.10s, ~31.2 h to go]
+.[checkpoint: d=55 chunk 5638856/8388608, delta 27056 entries (0.41 MB) -> out55.ckpt, 0.11s, ~31.0 h to go]
+[checkpoint: d=55 chunk 5661704/8388608, delta 27157 entries (0.41 MB) -> out55.ckpt, 0.09s, ~30.7 h to go]
+[checkpoint: d=55 chunk 5684424/8388608, delta 27244 entries (0.42 MB) -> out55.ckpt, 0.09s, ~30.5 h to go]
+[checkpoint: d=55 chunk 5705800/8388608, delta 27349 entries (0.42 MB) -> out55.ckpt, 0.12s, ~30.2 h to go]
+[checkpoint: d=55 chunk 5728456/8388608, delta 27454 entries (0.42 MB) -> out55.ckpt, 0.06s, ~30.0 h to go]
+[checkpoint: d=55 chunk 5750280/8388608, delta 27540 entries (0.42 MB) -> out55.ckpt, 0.08s, ~29.7 h to go]
+.[checkpoint: d=55 chunk 5771592/8388608, delta 27635 entries (0.42 MB) -> out55.ckpt, 0.07s, ~29.5 h to go]
+[checkpoint: d=55 chunk 5793224/8388608, delta 27756 entries (0.42 MB) -> out55.ckpt, 0.09s, ~29.2 h to go]
+[checkpoint: d=55 chunk 5816648/8388608, delta 27873 entries (0.43 MB) -> out55.ckpt, 0.11s, ~28.9 h to go]
+[checkpoint: d=55 chunk 5838536/8388608, delta 27960 entries (0.43 MB) -> out55.ckpt, 0.08s, ~28.7 h to go]
+[checkpoint: d=55 chunk 5861192/8388608, delta 28053 entries (0.43 MB) -> out55.ckpt, 0.07s, ~28.4 h to go]
+[checkpoint: d=55 chunk 5883592/8388608, delta 28164 entries (0.43 MB) -> out55.ckpt, 0.06s, ~28.2 h to go]
+.[checkpoint: d=55 chunk 5905992/8388608, delta 28260 entries (0.43 MB) -> out55.ckpt, 0.06s, ~27.9 h to go]
+[checkpoint: d=55 chunk 5928904/8388608, delta 28375 entries (0.43 MB) -> out55.ckpt, 0.15s, ~27.7 h to go]
+[checkpoint: d=55 chunk 5951208/8388608, delta 28480 entries (0.43 MB) -> out55.ckpt, 0.10s, ~27.4 h to go]
+[checkpoint: d=55 chunk 5972424/8388608, delta 28589 entries (0.44 MB) -> out55.ckpt, 0.09s, ~27.2 h to go]
+[checkpoint: d=55 chunk 5995720/8388608, delta 28714 entries (0.44 MB) -> out55.ckpt, 0.13s, ~26.9 h to go]
+[checkpoint: d=55 chunk 6018760/8388608, delta 28843 entries (0.44 MB) -> out55.ckpt, 0.10s, ~26.7 h to go]
+.[checkpoint: d=55 chunk 6040712/8388608, delta 28950 entries (0.44 MB) -> out55.ckpt, 0.16s, ~26.4 h to go]
+[checkpoint: d=55 chunk 6062536/8388608, delta 29059 entries (0.44 MB) -> out55.ckpt, 0.09s, ~26.2 h to go]
+[checkpoint: d=55 chunk 6086088/8388608, delta 29168 entries (0.45 MB) -> out55.ckpt, 0.10s, ~25.9 h to go]
+[checkpoint: d=55 chunk 6108616/8388608, delta 29269 entries (0.45 MB) -> out55.ckpt, 0.08s, ~25.7 h to go]
+[checkpoint: d=55 chunk 6130632/8388608, delta 29375 entries (0.45 MB) -> out55.ckpt, 0.13s, ~25.4 h to go]
+[checkpoint: d=55 chunk 6152456/8388608, delta 29487 entries (0.45 MB) -> out55.ckpt, 0.12s, ~25.2 h to go]
+.[checkpoint: d=55 chunk 6174280/8388608, delta 29600 entries (0.45 MB) -> out55.ckpt, 0.08s, ~24.9 h to go]
+[checkpoint: d=55 chunk 6196424/8388608, delta 29699 entries (0.45 MB) -> out55.ckpt, 0.12s, ~24.7 h to go]
+[checkpoint: d=55 chunk 6218504/8388608, delta 29796 entries (0.45 MB) -> out55.ckpt, 0.13s, ~24.4 h to go]
+[checkpoint: d=55 chunk 6240648/8388608, delta 29895 entries (0.46 MB) -> out55.ckpt, 0.12s, ~24.2 h to go]
+[checkpoint: d=55 chunk 6262472/8388608, delta 29997 entries (0.46 MB) -> out55.ckpt, 0.13s, ~23.9 h to go]
+[checkpoint: d=55 chunk 6285256/8388608, delta 30105 entries (0.46 MB) -> out55.ckpt, 0.09s, ~23.7 h to go]
+.[checkpoint: d=55 chunk 6307784/8388608, delta 30226 entries (0.46 MB) -> out55.ckpt, 0.12s, ~23.4 h to go]
+[checkpoint: d=55 chunk 6330312/8388608, delta 30346 entries (0.46 MB) -> out55.ckpt, 0.18s, ~23.2 h to go]
+[checkpoint: d=55 chunk 6353256/8388608, delta 30459 entries (0.46 MB) -> out55.ckpt, 0.29s, ~22.9 h to go]
+[checkpoint: d=55 chunk 6374856/8388608, delta 30555 entries (0.47 MB) -> out55.ckpt, 0.08s, ~22.7 h to go]
+[checkpoint: d=55 chunk 6397768/8388608, delta 30672 entries (0.47 MB) -> out55.ckpt, 0.10s, ~22.4 h to go]
+[checkpoint: d=55 chunk 6419400/8388608, delta 30772 entries (0.47 MB) -> out55.ckpt, 0.09s, ~22.2 h to go]
+.[checkpoint: d=55 chunk 6441928/8388608, delta 30876 entries (0.47 MB) -> out55.ckpt, 0.13s, ~22.0 h to go]
+[checkpoint: d=55 chunk 6463688/8388608, delta 30978 entries (0.47 MB) -> out55.ckpt, 0.13s, ~21.7 h to go]
+[checkpoint: d=55 chunk 6486024/8388608, delta 31076 entries (0.47 MB) -> out55.ckpt, 0.09s, ~21.5 h to go]
+[checkpoint: d=55 chunk 6508168/8388608, delta 31191 entries (0.48 MB) -> out55.ckpt, 0.09s, ~21.2 h to go]
+[checkpoint: d=55 chunk 6530184/8388608, delta 31291 entries (0.48 MB) -> out55.ckpt, 0.09s, ~21.0 h to go]
+[checkpoint: d=55 chunk 6552520/8388608, delta 31406 entries (0.48 MB) -> out55.ckpt, 0.17s, ~20.7 h to go]
+.[checkpoint: d=55 chunk 6573640/8388608, delta 31501 entries (0.48 MB) -> out55.ckpt, 0.10s, ~20.5 h to go]
+[checkpoint: d=55 chunk 6595912/8388608, delta 31602 entries (0.48 MB) -> out55.ckpt, 0.09s, ~20.2 h to go]
+[checkpoint: d=55 chunk 6618184/8388608, delta 31695 entries (0.48 MB) -> out55.ckpt, 0.12s, ~20.0 h to go]
+[checkpoint: d=55 chunk 6640328/8388608, delta 31809 entries (0.49 MB) -> out55.ckpt, 0.18s, ~19.7 h to go]
+[checkpoint: d=55 chunk 6663112/8388608, delta 31911 entries (0.49 MB) -> out55.ckpt, 0.13s, ~19.5 h to go]
+.[checkpoint: d=55 chunk 6685128/8388608, delta 31998 entries (0.49 MB) -> out55.ckpt, 0.09s, ~19.2 h to go]
+[checkpoint: d=55 chunk 6707400/8388608, delta 32086 entries (0.49 MB) -> out55.ckpt, 0.08s, ~19.0 h to go]
+[checkpoint: d=55 chunk 6729416/8388608, delta 32191 entries (0.49 MB) -> out55.ckpt, 0.48s, ~18.7 h to go]
+[checkpoint: d=55 chunk 6751432/8388608, delta 32311 entries (0.49 MB) -> out55.ckpt, 0.16s, ~18.5 h to go]
+[checkpoint: d=55 chunk 6773960/8388608, delta 32402 entries (0.49 MB) -> out55.ckpt, 0.41s, ~18.2 h to go]
+[checkpoint: d=55 chunk 6796040/8388608, delta 32498 entries (0.50 MB) -> out55.ckpt, 0.08s, ~18.0 h to go]
+.[checkpoint: d=55 chunk 6817736/8388608, delta 32591 entries (0.50 MB) -> out55.ckpt, 0.10s, ~17.7 h to go]
+[checkpoint: d=55 chunk 6840072/8388608, delta 32687 entries (0.50 MB) -> out55.ckpt, 0.15s, ~17.5 h to go]
+[checkpoint: d=55 chunk 6863048/8388608, delta 32783 entries (0.50 MB) -> out55.ckpt, 0.26s, ~17.2 h to go]
+^C
+[checkpoint: d=55 chunk 6883784/8388608, delta 32881 entries (0.50 MB) -> out55.ckpt, 0.15s, ~17.0 h to go]
+stopping on request; run the same command again to continue
+2026-11-07 12:40:24.001814427 -0500 out55.ckpt
+2026-11-07 12:40:24.687501948-05:00
+
+# another program was using four CPU cores, as described above
+2026-11-08 04:49:15.891165813-05:00
+2026-11-08 04:49:16.442566032 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-07 12:40, degree 55, chunk 6883784 of 8388608, 280002.63s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 48.4s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 20.1s, verified]
+d=55: resuming at chunk 6883784/8388608 (537333770717520 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 69.8s), 8388608 chunks: =====================================================[checkpoint: d=55 chunk 6904264/8388608, delta 32984 entries (0.50 MB) -> out55.ckpt, 0.30s, ~16.8 h to go]
+[checkpoint: d=55 chunk 6926280/8388608, delta 33075 entries (0.50 MB) -> out55.ckpt, 0.12s, ~16.5 h to go]
+.[~16.3 h to go][checkpoint: d=55 chunk 6948808/8388608, delta 33193 entries (0.51 MB) -> out55.ckpt, 0.12s, ~16.3 h to go]
+[checkpoint: d=55 chunk 6971144/8388608, delta 33292 entries (0.51 MB) -> out55.ckpt, 0.14s, ~16.0 h to go]
+[checkpoint: d=55 chunk 6993224/8388608, delta 33402 entries (0.51 MB) -> out55.ckpt, 0.11s, ~15.8 h to go]
+[checkpoint: d=55 chunk 7015688/8388608, delta 33507 entries (0.51 MB) -> out55.ckpt, 0.13s, ~15.5 h to go]
+[checkpoint: d=55 chunk 7038408/8388608, delta 33612 entries (0.51 MB) -> out55.ckpt, 0.08s, ~15.3 h to go]
+[checkpoint: d=55 chunk 7061192/8388608, delta 33715 entries (0.51 MB) -> out55.ckpt, 0.23s, ~15.0 h to go]
+.[checkpoint: d=55 chunk 7082632/8388608, delta 33827 entries (0.52 MB) -> out55.ckpt, 0.13s, ~14.8 h to go]
+[checkpoint: d=55 chunk 7103944/8388608, delta 33932 entries (0.52 MB) -> out55.ckpt, 0.22s, ~14.5 h to go]
+[checkpoint: d=55 chunk 7126216/8388608, delta 34037 entries (0.52 MB) -> out55.ckpt, 0.17s, ~14.3 h to go]
+[checkpoint: d=55 chunk 7148424/8388608, delta 34123 entries (0.52 MB) -> out55.ckpt, 0.09s, ~14.0 h to go]
+[checkpoint: d=55 chunk 7170760/8388608, delta 34210 entries (0.52 MB) -> out55.ckpt, 0.13s, ~13.8 h to go]
+[checkpoint: d=55 chunk 7192264/8388608, delta 34330 entries (0.52 MB) -> out55.ckpt, 0.11s, ~13.5 h to go]
+.[checkpoint: d=55 chunk 7213896/8388608, delta 34443 entries (0.53 MB) -> out55.ckpt, 0.10s, ~13.3 h to go]
+[checkpoint: d=55 chunk 7235848/8388608, delta 34555 entries (0.53 MB) -> out55.ckpt, 0.18s, ~13.0 h to go]
+[checkpoint: d=55 chunk 7258056/8388608, delta 34658 entries (0.53 MB) -> out55.ckpt, 0.10s, ~12.8 h to go]
+[checkpoint: d=55 chunk 7279304/8388608, delta 34757 entries (0.53 MB) -> out55.ckpt, 0.13s, ~12.5 h to go]
+[checkpoint: d=55 chunk 7302600/8388608, delta 34857 entries (0.53 MB) -> out55.ckpt, 0.09s, ~12.3 h to go]
+[checkpoint: d=55 chunk 7324872/8388608, delta 34960 entries (0.53 MB) -> out55.ckpt, 0.20s, ~12.0 h to go]
+.[checkpoint: d=55 chunk 7346376/8388608, delta 35046 entries (0.53 MB) -> out55.ckpt, 0.19s, ~11.8 h to go]
+[checkpoint: d=55 chunk 7368392/8388608, delta 35153 entries (0.54 MB) -> out55.ckpt, 0.14s, ~11.5 h to go]
+[checkpoint: d=55 chunk 7390792/8388608, delta 35258 entries (0.54 MB) -> out55.ckpt, 0.17s, ~11.3 h to go]
+[checkpoint: d=55 chunk 7412808/8388608, delta 35350 entries (0.54 MB) -> out55.ckpt, 0.17s, ~11.0 h to go]
+[checkpoint: d=55 chunk 7434600/8388608, delta 35457 entries (0.54 MB) -> out55.ckpt, 0.13s, ~10.8 h to go]
+[checkpoint: d=55 chunk 7457736/8388608, delta 35564 entries (0.54 MB) -> out55.ckpt, 0.08s, ~10.5 h to go]
+.[checkpoint: d=55 chunk 7480072/8388608, delta 35676 entries (0.54 MB) -> out55.ckpt, 0.09s, ~10.2 h to go]
+[checkpoint: d=55 chunk 7502280/8388608, delta 35789 entries (0.55 MB) -> out55.ckpt, 0.16s, ~10.0 h to go]
+[checkpoint: d=55 chunk 7524296/8388608, delta 35892 entries (0.55 MB) -> out55.ckpt, 0.10s, ~9.7 h to go]
+[checkpoint: d=55 chunk 7546504/8388608, delta 36000 entries (0.55 MB) -> out55.ckpt, 0.11s, ~9.5 h to go]
+[checkpoint: d=55 chunk 7569736/8388608, delta 36110 entries (0.55 MB) -> out55.ckpt, 0.16s, ~9.2 h to go]
+[checkpoint: d=55 chunk 7591880/8388608, delta 36228 entries (0.55 MB) -> out55.ckpt, 0.12s, ~9.0 h to go]
+.[checkpoint: d=55 chunk 7613576/8388608, delta 36339 entries (0.55 MB) -> out55.ckpt, 0.13s, ~8.7 h to go]
+^C
+[checkpoint: d=55 chunk 7623880/8388608, delta 36379 entries (0.56 MB) -> out55.ckpt, 0.08s, ~8.6 h to go]
+stopping on request; run the same command again to continue
+2026-11-08 13:12:28.764120074 -0500 out55.ckpt
+2026-11-08 13:12:29.334906692-05:00
+
+# another program was using four CPU cores, as described above
+2026-11-09 02:21:36.324993850-05:00
+2026-11-09 02:21:37.608193883 -0500 out55.ckpt.lock
+WSL2: chunks are waited for by polling their events (COARSE_SYNC=block: in the driver)
+loaded out54.survivors.txt: 2225592 survivors carried in (2225592 lines); sieving degrees 55..55
+note: the output records only the newly found degree-55..55 factors; keep the earlier runs' .found.cert for the lower degrees
+found checkpoint out55.ckpt (written 2026-11-08 13:12, degree 55, chunk 7623880 of 8388608, 310122.95s into it): continuing that run (--fresh starts over)
+checkpointing to out55.ckpt (delta vs the seed) every 15.0 min; SIGTERM/SIGINT saves and exits (twice: exit now); watchdog 30 min
+  [RR table for d=55: 10358999 irreducibles of degree <= 27 (sieve 33.0s); their logs by PH, up to 1 giant step each]
+  [RR table for d=55: 2048 MB, factor-base logs 0.1s, fill 19.6s, verified]
+d=55: resuming at chunk 7623880/8388608 (595302452963388 of 655069036708398 classes done)
+d=55 logs (RR, grouped loop order, 2048 MB tables, built in 53.8s), 8388608 chunks: ===========================================================[checkpoint: d=55 chunk 7645384/8388608, delta 36459 entries (0.56 MB) -> out55.ckpt, 0.12s, ~8.4 h to go]
+[checkpoint: d=55 chunk 7667976/8388608, delta 36582 entries (0.56 MB) -> out55.ckpt, 0.10s, ~8.1 h to go]
+[checkpoint: d=55 chunk 7689160/8388608, delta 36678 entries (0.56 MB) -> out55.ckpt, 0.07s, ~7.9 h to go]
+[checkpoint: d=55 chunk 7711560/8388608, delta 36771 entries (0.56 MB) -> out55.ckpt, 0.10s, ~7.6 h to go]
+.[~7.4 h to go][checkpoint: d=55 chunk 7733448/8388608, delta 36870 entries (0.56 MB) -> out55.ckpt, 0.16s, ~7.4 h to go]
+[checkpoint: d=55 chunk 7755592/8388608, delta 36974 entries (0.56 MB) -> out55.ckpt, 0.13s, ~7.1 h to go]
+[checkpoint: d=55 chunk 7778248/8388608, delta 37070 entries (0.57 MB) -> out55.ckpt, 0.12s, ~6.9 h to go]
+[checkpoint: d=55 chunk 7800008/8388608, delta 37175 entries (0.57 MB) -> out55.ckpt, 0.11s, ~6.6 h to go]
+[checkpoint: d=55 chunk 7821896/8388608, delta 37282 entries (0.57 MB) -> out55.ckpt, 0.10s, ~6.4 h to go]
+[checkpoint: d=55 chunk 7843592/8388608, delta 37397 entries (0.57 MB) -> out55.ckpt, 0.08s, ~6.1 h to go]
+.[checkpoint: d=55 chunk 7864904/8388608, delta 37534 entries (0.57 MB) -> out55.ckpt, 0.15s, ~5.9 h to go]
+[checkpoint: d=55 chunk 7886792/8388608, delta 37634 entries (0.57 MB) -> out55.ckpt, 0.07s, ~5.6 h to go]
+[checkpoint: d=55 chunk 7909064/8388608, delta 37746 entries (0.58 MB) -> out55.ckpt, 0.08s, ~5.4 h to go]
+[checkpoint: d=55 chunk 7931848/8388608, delta 37841 entries (0.58 MB) -> out55.ckpt, 0.06s, ~5.1 h to go]
+[checkpoint: d=55 chunk 7954376/8388608, delta 37934 entries (0.58 MB) -> out55.ckpt, 0.12s, ~4.9 h to go]
+[checkpoint: d=55 chunk 7976520/8388608, delta 38057 entries (0.58 MB) -> out55.ckpt, 0.07s, ~4.6 h to go]
+.[checkpoint: d=55 chunk 7998664/8388608, delta 38162 entries (0.58 MB) -> out55.ckpt, 0.16s, ~4.4 h to go]
+[checkpoint: d=55 chunk 8021064/8388608, delta 38267 entries (0.58 MB) -> out55.ckpt, 0.07s, ~4.1 h to go]
+[checkpoint: d=55 chunk 8043656/8388608, delta 38367 entries (0.59 MB) -> out55.ckpt, 0.12s, ~3.9 h to go]
+[checkpoint: d=55 chunk 8065352/8388608, delta 38471 entries (0.59 MB) -> out55.ckpt, 0.06s, ~3.6 h to go]
+[checkpoint: d=55 chunk 8087368/8388608, delta 38566 entries (0.59 MB) -> out55.ckpt, 0.11s, ~3.4 h to go]
+[checkpoint: d=55 chunk 8110408/8388608, delta 38683 entries (0.59 MB) -> out55.ckpt, 0.07s, ~3.1 h to go]
+.[checkpoint: d=55 chunk 8132296/8388608, delta 38778 entries (0.59 MB) -> out55.ckpt, 0.14s, ~2.9 h to go]
+[checkpoint: d=55 chunk 8153928/8388608, delta 38860 entries (0.59 MB) -> out55.ckpt, 0.07s, ~2.6 h to go]
+[checkpoint: d=55 chunk 8177480/8388608, delta 38952 entries (0.59 MB) -> out55.ckpt, 0.06s, ~2.4 h to go]
+[checkpoint: d=55 chunk 8199752/8388608, delta 39065 entries (0.60 MB) -> out55.ckpt, 0.09s, ~2.1 h to go]
+[checkpoint: d=55 chunk 8222536/8388608, delta 39158 entries (0.60 MB) -> out55.ckpt, 0.11s, ~1.9 h to go]
+[checkpoint: d=55 chunk 8243912/8388608, delta 39254 entries (0.60 MB) -> out55.ckpt, 0.09s, ~1.6 h to go]
+.[checkpoint: d=55 chunk 8266312/8388608, delta 39342 entries (0.60 MB) -> out55.ckpt, 0.11s, ~81 min to go]
+[checkpoint: d=55 chunk 8288968/8388608, delta 39448 entries (0.60 MB) -> out55.ckpt, 0.09s, ~66 min to go]
+[checkpoint: d=55 chunk 8311240/8388608, delta 39535 entries (0.60 MB) -> out55.ckpt, 0.07s, ~51 min to go]
+[checkpoint: d=55 chunk 8333896/8388608, delta 39656 entries (0.61 MB) -> out55.ckpt, 0.09s, ~36 min to go]
+[checkpoint: d=55 chunk 8356040/8388608, delta 39764 entries (0.61 MB) -> out55.ckpt, 0.13s, ~21 min to go]
+[checkpoint: d=55 chunk 8379336/8388608, delta 39869 entries (0.61 MB) -> out55.ckpt, 0.09s, ~6 min to go]
+.
+d=55 done (logs/RR, 8388608 chunks): 655069036708398 classes, 0 heavy progressions, 341128.21s in all (this run 31059.12s, resumed at chunk 7623880 of 8388608), 0.521 ns/class
+total sieve time: 31060.39s in this run, 341128.21s in all
+2185681 survivors (no factor of degree <= 55) -> out55.survivors.txt
+39911 factors -> out55.found.cert
+2026-11-09 10:59:19.643779445 -0500 out55.survivors.txt
+2026-11-09 10:59:20.048827616-05:00

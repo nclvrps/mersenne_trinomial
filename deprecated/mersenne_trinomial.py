@@ -587,7 +587,7 @@ def run_gpu_mode():
 
         cmd = [tsfactor_exe, str(r_val), "-",
                "--sched", "opt", "--out", "remnants", "--ckpt-mins", "30",
-               "--gcd-threads", "1", "--pend-max", "1", "-v", "-v", "-v"]
+               "--gcd-threads", "1", "-v", "-v", "-v"]
 
         ts_env = make_exe_env(config_params['tsfactor_env'])
 

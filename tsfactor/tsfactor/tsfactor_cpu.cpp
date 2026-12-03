@@ -20,16 +20,15 @@ Some code may have been inspired by:
 // with g++ alone; no CUDA headers or libraries anywhere.
 //
 // Meant for the CPU stage of the pipeline (coarse_sieve's survivors up to
-// d ~ 279 on cheap cloud cores), where it replaces factor_ec: one process
-// per core by default (--gcd-threads 1 --pend-max 1, one thread inside each
-// gcd, one squaring thread), so N copies use N cores.  A single copy on an
-// otherwise idle machine can use more: --threads N (squaring), --gcd-mt N,
-// --pend-max 2.
+// d ~ 279 on cheap cloud cores), where it replaces factor_ec: one core per
+// survivor by default (one thread inside each gcd, one squaring thread);
+// --workers N runs N survivors at once.  A single survivor on an otherwise
+// idle machine can use more: --threads N (squaring), --gcd-mt N.
 //
 // Build:   make tsfactor_cpu
 // Test:    ./tsfactor_cpu --selftest
 // Bench:   ./tsfactor_cpu --bench 136279841 588 [--bench-gcd]
-// Run:     ./tsfactor_cpu 136279841 survivors.txt --skip 55 --maxd 279
+// Run:     ./tsfactor_cpu 136279841 out55.survivors.txt -u 55 --maxd 279 --workers 6
 //              --out stage2      (one command line)
 
 #define GF2_EC_HOST_ONLY
@@ -37,7 +36,10 @@ Some code may have been inspired by:
 
 // The release version of this build (a string; the CPU and GPU builds may
 // differ).  1.0: the first release (tsfactor round 13, 2026-11-30).
-#define TSFACTOR_CPU_VERSION "1.0"
+// 1.1 (round 14, 2026-12-01): small checkpoints (.ckps), h-tables rebuilt
+// from x^(2^k), checkpoint files as lists, no --pend-max (no speculation),
+// lines of any length.
+#define TSFACTOR_CPU_VERSION "1.1"
 #include "ts_cpu.h"
 
 static int g_cpu_threads = 1;
@@ -190,9 +192,9 @@ struct CpuPlatform : TsPlatform {
         return "CPU build:\n"
                "  --threads N     threads for the h-table squarings (default\n"
                "                  1: run one process per core instead)\n"
-               "  Defaults differ from the GPU build: --gcd-threads 1\n"
-               "  --pend-max 1 and one thread inside each gcd, so that one\n"
-               "  process uses one core.\n";
+               "  Unlike the GPU build, one thread inside each gcd by\n"
+               "  default, so that one survivor uses one core (--workers N\n"
+               "  for N at once).\n";
     }
     TsDev *make_dev() override {
         TsCPU *g = new TsCPU();
@@ -238,10 +240,6 @@ struct CpuPlatform : TsPlatform {
         return rc;
     }
     u64 default_G0() const override { return 300; }
-    void default_threads(int &gcd_threads, int &pend_max) override {
-        gcd_threads = 1;
-        pend_max = 1;
-    }
     int default_gcd_mt() const override { return 1; }
     void mem_report(TsDev &Gd, const SParams &P, bool gpu_gcd) override {
         (void)gpu_gcd;
@@ -250,11 +248,9 @@ struct CpuPlatform : TsPlatform {
         double tab = (double)(G.m + G.nspare_alloc) * G.stride * 8 * mb;
         double scr = 14.0 * G.stride * 8 * mb;
         double snap = (double)G.m * G.nw * 8 * mb;
-        long nsn = (P.hsnap_mb <= 0) ? 0 : (long)(P.hsnap_mb / snap);
-        if (P.hsnap_mb > 0 && nsn < 1) nsn = 1;
-        fprintf(stderr, "memory: h-table %.0f MB, scratch %.0f MB, snapshots "
-                "%.0f MB each (up to %ld, --hsnap-mb %ld)\n", tab, scr, snap,
-                nsn, P.hsnap_mb);
+        fprintf(stderr, "memory: h-table %.0f MB, scratch %.0f MB, copies "
+                "of the h-table %.0f MB each (up to 3 at a time%s)\n", tab,
+                scr, snap, P.hsnap_mb > 0 ? "" : "; --hsnap-mb 0: 2");
     }
 };
 

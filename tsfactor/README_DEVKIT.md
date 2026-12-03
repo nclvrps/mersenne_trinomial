@@ -1,4 +1,4 @@
-# tsfactor_gpu / tsfactor_cpu / factor_ec — round 9 (tsfactor round 13)
+# tsfactor_gpu / tsfactor_cpu / factor_ec — round 10 (tsfactor round 14)
 
 Everything needed to continue this work — in the same conversation or a new
 one — and everything Gord needs to try it. This is the `tsfactor/`
@@ -6,7 +6,44 @@ directory of github.com/nclvrps/mersenne_trinomial (formerly shipped as the
 tsfactor devkit). A new conversation needs the repository (clone it) and
 these docs; nothing else.
 
-## Round 13 (this round): the programs are the harness
+## Round 14 (this round): small checkpoints, versions 1.1
+
+* **Small checkpoints** (`PREFIX_r<r>_s<s>.ckps`, 17 MB at r =
+  136279841): written next to every `.ckpt` from degree 100000 on
+  (`--ckps-threshold D`), deleted with it.  They hold A but no h-table.
+  * **Resume order:** `.ckpt`, else `.ckps` (with any m, on any build),
+    else the list's degree.
+  * **Hand-over:** a checkpoint file given as a list is copied to this
+    `--out` and resumed: `tsfactor_gpu r alice_r..._s12345.ckps --out bob`.
+    The same command again (after an interruption) resumes bob's own
+    checkpoint instead.
+* **Tables rebuilt from x^(2^k):** k squarings under a Gerbicz chain, then
+  m(m-1)/2 products by x^(2^k), instead of m*k squarings.
+  * **When:** whenever the timings say so, from ~38000 degrees on a GPU or
+    ~2500 on a CPU (`--rebuild-from D` pins it).
+  * **Used for:** deep "s uD" starts, `.ckps` resumes, and fine DDF.
+  * **Cross-check:** the line prints x^(2^k)'s low 64 bits, as irred
+    prints its residue.
+* **No speculation:** `--pend-max` is gone (ignored with a note), as Gord's
+  R9 step 3 asked; one gcd at a time, with up to 4 threads inside it on
+  the GPU build.  Ctrl-C during a gcd is acknowledged; Ctrl-C twice exits
+  at once.
+* **Fixes:**
+  * lines of any length (a factor line can be megabytes);
+  * the exact-maxd block size whatever the number of intervals (no more
+    "u293" next to "u279");
+  * notes that name the checkpoint files;
+  * a result is written and checked before its checkpoints are deleted
+    (a full disk stops the run, status 1);
+  * a checkpoint write that fails is reported without -v too;
+  * the nvcc warning.
+* **Versions:** tsfactor_cpu / tsfactor_gpu 1.1, factor_ec 3.04,
+  coarse_sieve 1.0.1.
+* **Docs:** what to run, `docs/TESTPLAN_R10.md`; details,
+  `docs/tsfactor_handoff.md`, section "Round 14"; Gord's R9 results,
+  `logs/TESTPLAN_R9/`.  New test: `tests/ts_ckps.sh`.
+
+## Round 13: the programs are the harness
 
 * **Lists:** `tsfactor_?pu r LIST [LIST...]`. Each list is a file or `-`.
   Lines may be "s", "s u", "s uD" or result lines (skipped).
@@ -29,9 +66,8 @@ these docs; nothing else.
 * **mersenne_trinomial.py 1.0:** `--cpu` (default) or `--gpu`; it no
   longer writes results.txt or remnants.txt.
 * **Docs:** `../docs/quickstart.md`, the campaign without the wrapper.
-  What to run: `docs/TESTPLAN_R9.md`. Details:
-  `docs/tsfactor_handoff.md`, section "Round 13". Small checkpoints
-  (`.ckps`) are designed (`../docs/harness_design.md` §2.9) for round 14.
+  What was run: `docs/TESTPLAN_R9.md`. Details:
+  `docs/tsfactor_handoff.md`, section "Round 13".
 
 ## Round 12
 
@@ -91,21 +127,21 @@ these docs; nothing else.
   measured gcd/scan costs are saved in checkpoints.
 * **factor_ec 3.01**: factor_modified 2.02 merged in (faster squaring, `-Z`;
   `-Z` fixed for q0 > q1).
-* Round 12 went through nvcc on Gord's machine in R8; round 13's code is
+* Round 13 went through nvcc on Gord's machine in R9; round 14's code is
   validated under the CUDA emulation only (no CUDA in the sandbox), with
   gf2x built from Gord's source tree.
-* Documents: `docs/tsfactor_handoff.md` (complete record, Rounds 1–13),
+* Documents: `docs/tsfactor_handoff.md` (complete record, Rounds 1–14),
   `docs/errorcheck_handoff.md` (the mathematics and the ledger, §13),
-  `docs/TESTPLAN_R9.md` (what to run now).
+  `docs/TESTPLAN_R10.md` (what to run now).
 
 ## Layout
 
     README_DEVKIT.md
     docs/
-      tsfactor_handoff.md     COMPLETE record, Rounds 1-13 (Round 13 at the end)
+      tsfactor_handoff.md     COMPLETE record, Rounds 1-14 (Round 14 at the end)
       errorcheck_handoff.md   mathematics, measurements, status ledger (§13)
-      TESTPLAN_R9.md          what to run on the real machine, in order
-      TESTPLAN_R8.md ... _R5.md  earlier rounds' (results in logs/TESTPLAN_R*)
+      TESTPLAN_R10.md         what to run on the real machine, in order
+      TESTPLAN_R9.md ... _R5.md  earlier rounds' (results in logs/TESTPLAN_R*)
     tsfactor/                 the complete source tree
       ts_core.h               driver: everything but the arithmetic
       ts_cpu.h                CPU backend (TsCPU) + its kernel selftests
@@ -132,9 +168,11 @@ these docs; nothing else.
                               adopt/retune, saved schedule costs, the lock,
                               cross-build resume, a checkpoint of a finished s
       ts_lines.sh             "s uD" lines, lists, -u, --range, --intervals,
-                              stream mode, --workers (rounds 12-13)
+                              stream mode, --workers, long lines (rounds 12-14)
+      ts_ckps.sh              NEW (round 14): small checkpoints, tables
+                              rebuilt from x^(2^k), checkpoints as lists
       surv3217.txt surv4423.txt surv9689.txt, mksurv.py
-    factor_ec/                the CPU reference program (3.03), tools, scripts
+    factor_ec/                the CPU reference program (3.04), tools, scripts
       BUILD_ec.md             start here for factor_ec
     experiments/
       fftbatch_bench.cpp      the measurement behind "CPU frequency-domain
@@ -172,6 +210,8 @@ The sandbox builds GMP, Gord's gf2x tree (with his thresholds copied into
     ./ts_ckpt10.sh  ../tsfactor/build_emul/tsfactor_gpu ../tsfactor/tsfactor_cpu
     ./ts_lines.sh   ../tsfactor/tsfactor_cpu
     ./ts_lines.sh   ../tsfactor/build_emul/tsfactor_gpu
+    ./ts_ckps.sh    ../tsfactor/tsfactor_cpu ../tsfactor/build_emul/tsfactor_gpu
+    ./ts_ckps.sh    ../tsfactor/build_emul/tsfactor_gpu ../tsfactor/tsfactor_cpu
 
 (The round-9 binary works as the reference too; this round used it.)
 Sanitizers, as run before shipping:
@@ -219,18 +259,17 @@ host logic. It cannot show a data race and it cannot time a GPU.
 * Production, without the wrapper (`../docs/quickstart.md`): the CPU
   stage `tsfactor_cpu r out55.survivors.txt -u 55 --maxd 279 --workers N
   --range ...`, then the GPU stage `tsfactor_gpu r cpu.results.txt
-  --range ...` (the "s uD" lines carry their degrees). Through
-  `mersenne_trinomial.py --gpu`: `--sched opt --ckpt-mins 30
-  --gcd-threads 1 --pend-max 1 -v -v -v` ("s uD" lines on stdin; the GPU
-  gcd is the default). Extra options go in through `tsfactor_env:
-  TSFACTOR_ARGS=...` (commas, no spaces).
+  --range ...` (the "s uD" lines carry their degrees).
+  `../deprecated/mersenne_trinomial.py` still drives both stages.
+  Extra options can come from the environment: `TSFACTOR_ARGS=...`
+  (commas or spaces).
 * A purported primitive trinomial is verified independently (irred) before
   anything is announced.
 * GPL (the repository's licence); NTL is LGPL, gf2x LGPL/GPL.
 
 ## Where to pick up
 
-The end of Round 13 in `tsfactor_handoff.md` ("NOT DONE") and
-`../docs/harness_design.md` §2.9 and §2.12. First: Gord's TESTPLAN_R9
-results (nvcc on round 13, --workers on his cores). Then the small
-checkpoints (`.ckps`, §2.9 item 4).
+The end of Round 14 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
+IDEAS"). First: Gord's TESTPLAN_R10 results (nvcc on round 14; the
+rebuilt tables and a `.ckps` hand-over at full size on the GPU; two GPU
+processes on one card).

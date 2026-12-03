@@ -1,0 +1,44 @@
+# Round 14: a checkpoint write that fails is reported without -v (r = 9689, s = 84).
+# Run 1, under 'trap "" XFSZ; ulimit -f 4' (files of at most 4 KB: the .ckpt, 8.9 KB, cannot be written; the .ckps, 1.6 KB, can):
+#   tsfactor_cpu 9689 l.txt -u 5 --maxd 2500 --ckpt-mins 0.002 --ckps-threshold 0 --m 6 --out f --die-after-blocks 150
+# Run 2, without the limit: tsfactor_cpu 9689 l.txt -u 5 --maxd 2500 --ckpt-mins 0.002 --m 6 --out f
+# Reference (an uninterrupted run): 84 u2501
+
+===== run 1: stderr =====
+tsfactor_cpu 1.1 (round 14, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to f.ec.log
+1 survivors from l.txt
+tuning: m=6 (t_sq 0.000 ms per slot, t_mul 0.0 ms) (0.0 s)
+memory: h-table 0 MB, scratch 0 MB, copies of the h-table 0 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=9689 -u 5 m=6 gcd-mt=1
+  [checkpoint FAILED (File too large): s=84 k_iv=672 blk=39/121 f_r9689_s84.ckpt]
+error checking: 150 blocks and 24 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+(status 0)
+===== files after run 1 =====
+1624 f_r9689_s84.ckps
+===== run 2: stderr =====
+tsfactor_cpu 1.1 (round 14, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to f.ec.log
+1 survivors from l.txt
+0 already completed in f.results.txt
+1 survivor(s) of the lists have checkpoints and go first
+tuning: from the checkpoint of s=84 (made by this binary on this device): m=6 (t_sq 0.000 ms per slot, t_mul 0.0 ms)
+memory: h-table 0 MB, scratch 0 MB, copies of the h-table 0 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=9689 -u 5 m=6 gcd-mt=1
+note: s=84 resumes from f_r9689_s84.ckps at degree 906: the h-table is rebuilt there first
+error checking: 266 blocks and 36 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 3 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+(status 0)
+===== f.results.txt =====
+84 u2501
+===== files after run 2 =====
+(no checkpoint files left)

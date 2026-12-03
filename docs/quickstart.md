@@ -73,15 +73,27 @@ stops.
 ## 4. Interrupting and resuming
 
 Press Ctrl-C (or send SIGTERM). The survivor in progress is checkpointed
-(`PREFIX_r<r>_s<s>.ckpt`) and the program exits. Run the same command
-again and it skips everything already in its results file and resumes the
-checkpointed survivors first.
+(`PREFIX_r<r>_s<s>.ckpt`) and the program exits; if a gcd is running, it
+finishes first (up to a minute), and Ctrl-C a second time exits at once.
+Run the same command again and it skips everything already in its results
+file and resumes the checkpointed survivors first.
 
 * **Long runs:** a survivor can take days. That is normal, and a factor
   of very high degree is worth having (the record is d = 19865299 for
   r = 74207281 and s=9788851).
 * **Skipping a survivor:** leave it out of the list or the `--range`. Its
   checkpoint is kept for later, and the program says so.
+* **Small checkpoints:** past degree 100000 a `.ckps` (17 MB) is written
+  next to each `.ckpt` (~700 MB on a GPU).  It resumes on any machine,
+  GPU or CPU, just more slowly (minutes).  To park a survivor cheaply,
+  delete its `.ckpt*` files and keep the `.ckps*`.
+* **Handing a survivor over** (for instance after irred showed it
+  reducible): give the `.ckps` to someone else.  They run it as a list:
+
+      ./tsfactor_gpu 136279841 alice_r136279841_s12345.ckps --out bob
+
+  It is copied to their own --out and resumed.  If their run is
+  interrupted, the same command again resumes their own checkpoint.
 
 ## 5. Checking the results
 

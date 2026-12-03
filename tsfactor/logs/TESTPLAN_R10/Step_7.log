@@ -1,0 +1,43 @@
+# 19145538 8716 p125a...
+# 19199220 3292 p1872...
+
+$ grep '^19145538 ' ALL_RESULTS.txt | { IFS= read -r line && printf '%s\n%s\n' "$line" "19199220 u247"; } | ./tsfactor_gpu 136279841 - --out remnants -v
+tsfactor_gpu 1.1 (round 14, GPU build)
+...
+r=136279841 (degrees from the lines) m=26 gcd-mt=4
+== s=19199220 ==
+(s=19199220 is known to have no factor of degree <= 247)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 2.778919
+Current q 30
+Interval 248..1027:
+   squares/products took 11.6 (wct 11.6), per term 0.015 (wct 0.015)
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+   gcd 248..1027 took 29.544319
+Current q 71
+Interval 1028..2873:
+  [checkpoint written: s=19199220 k_iv=1028 blk=0/71 remnants_r136279841_s19199220.ckpt]
+error checking: 30 blocks and 7 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+
+
+$ grep '^19145538 ' ALL_RESULTS.txt | { IFS= read -r line && printf '%s\n%s\n' "$line" "19199220 u247"; } | ./tsfactor_gpu 136279841 - --out remnants -v
+tsfactor_gpu 1.1 (round 14, GPU build)
+...
+r=136279841 (degrees from the lines) m=26 gcd-mt=4
+== s=19199220 ==
+(s=19199220 is known to have no factor of degree <= 247)
+By Swan's theorem search at most to degree 45426613
+Resumed s=19199220 at interval 1028 block 0/71
+   [schedule costs from the checkpoint: gcd 29.5 s, 14.9 ms/degree: G 1980 degrees]
+Current q 71
+Interval 1028..2873:
+   squares/products took 32.1 (wct 32.1), per term 0.017 (wct 0.017)
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+^C
+second interrupt: exiting now (the last checkpoint written stands)
+
+
+$ echo $?
+130

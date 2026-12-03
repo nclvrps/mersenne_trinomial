@@ -1,0 +1,75 @@
+# Round 14, full size, CPU build (sandbox): a small checkpoint resumed alone at another m.
+# Run 1: tsfactor_cpu 136279841 d.txt --maxd 30600 --ckpt-mins 0.5 --ckps-threshold 0 --out c -v
+#        (d.txt: "12338357 u29999"), SIGINT 8 s after the first small checkpoint (the interrupt wrote the second).
+# Between the runs: rm c_r136279841_s12338357.ckpt c_r136279841_s12338357.ckpt.1
+# Run 2: tsfactor_cpu 136279841 d.txt --maxd 30600 --m 16 --out c -v
+# Residue at 30000 = irred's (irred logs/TESTPLAN_R5/Step_3.log, iteration 30000).
+
+===== run 1: stderr =====
+tsfactor_cpu 1.1 (round 14, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to c.ec.log
+1 survivors from d.txt
+tuning: m=19 (t_sq 3.238 ms per slot, t_mul 1165.4 ms) (4.0 s)
+memory: h-table 325 MB, scratch 227 MB, copies of the h-table 309 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=19 gcd-mt=1
+block size 14 instead of 19 for the scan 30000..30600: 43 blocks end at 30601 (m=19: at 30607)
+  [checkpoint written: s=12338357 k_iv=30000 blk=17/43 c_r136279841_s12338357.ckpt]
+  [small checkpoint written: s=12338357 at degree 30238 c_r136279841_s12338357.ckps]
+  [checkpoint written: s=12338357 k_iv=30000 blk=22/43 c_r136279841_s12338357.ckpt]
+  [small checkpoint written: s=12338357 at degree 30308 c_r136279841_s12338357.ckps]
+error checking: 22 blocks and 5 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 0 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+===== run 1: stdout =====
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 29999)
+Maximal degree checked reduced to 30600
+Exponentiation took 190.500934 (h-table rebuilt from x^(2^30000), residue 97b488763a1f6c36)
+Current q 43
+Reducing q to 43
+Interval 30000..30601:
+===== after run 1 =====
+run 1: status 0 after 236 s
+-rw-r--r-- 1 root root  17035392 Nov 30 23:01 c_r136279841_s12338357.ckps
+-rw-r--r-- 1 root root  17035392 Nov 30 23:01 c_r136279841_s12338357.ckps.1
+-rw-r--r-- 1 root root 255525168 Nov 30 23:01 c_r136279841_s12338357.ckpt
+-rw-r--r-- 1 root root 255525168 Nov 30 23:01 c_r136279841_s12338357.ckpt.1
+===== run 2: stderr =====
+tsfactor_cpu 1.1 (round 14, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to c.ec.log
+1 survivors from d.txt
+0 already completed in c.results.txt
+1 survivor(s) of the lists have checkpoints and go first
+tuning: from the checkpoint of s=12338357 (made by this binary on this device): m=19 (t_sq 3.238 ms per slot, t_mul 1165.4 ms)
+memory: h-table 276 MB, scratch 227 MB, copies of the h-table 260 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=16 gcd-mt=1
+note: s=12338357 resumes from c_r136279841_s12338357.ckps at degree 30308: the h-table is rebuilt there first
+error checking: 19 blocks and 4 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 2 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+===== run 2: stdout =====
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 29999)
+Maximal degree checked reduced to 30600
+Resumed s=12338357 from its small checkpoint at degree 30308 (interval begun at 30000)
+Interval 30000..30307 (scanned before the small checkpoint):
+   gcd 30000..30307 took 44.894989
+Exponentiation took 234.878220 (h-table rebuilt from x^(2^30308), residue 2ab533c37dbaa0d8)
+Current q 19
+Reducing q to 19
+Interval 30308..30611:
+   squares/products took 36.9 (wct 36.9), per term 0.121 (wct 0.121)
+   gcd 30308..30611 took 45.264722
+12338357 u30611
+== s=12338357 done in 362.2 s (304 degrees) ==
+===== after run 2 =====
+run 2: status 0 after 362 s
+c.results.txt:
+12338357 u30611
+(no c_r136279841_s12338357.* files are left)

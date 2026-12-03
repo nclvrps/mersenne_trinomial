@@ -7,6 +7,8 @@
 #   TSFACTOR     tsfactor_gpu or tsfactor_cpu (either build)
 #
 # Round 13 added 1b: a checkpoint of an s already in the results file.
+# Round 14: the notes name the files; the small checkpoints are
+# ts_ckps.sh's.
 #   OTHER_BUILD  optional: the other build.  Then a checkpoint written by
 #                one is resumed by the other (the tuning fingerprint
 #                differs, so it must tune again; the state carries over).
@@ -26,7 +28,7 @@ bad()  { echo "  *** FAIL: $*"; fail=$((fail + 1)); }
 R=9689
 S=surv$R.txt
 [ -f "$S" ] || { echo "missing $S"; exit 2; }
-C="$R --skip 5 --maxd 2500 --gcd-threads 1 --pend-max 1 --ckpt-mins 0.002"
+C="$R --skip 5 --maxd 2500 --gcd-threads 1 --ckpt-mins 0.002"
 
 # reference results for the whole list; then the three survivors whose
 # least factor is deepest (or none below maxd), so that a run can be
@@ -54,7 +56,7 @@ else
     ls "$W"
 fi
 "$T" $C "$W/L23.txt" --m 6 --out "$W/a" -v > "$W/a2.out" 2> "$W/a2.err"
-if grep -q "for s not in the lists are kept for later: ${SV[0]}" "$W/a2.err" &&
+if grep -q "for s not in the lists are kept for later: .*a_r${R}_s${SV[0]}\.ckpt" "$W/a2.err" &&
    [ -f "$(ck a "${SV[0]}")" ] && [ "$(grep -c . "$W/a.results.txt")" -eq 2 ] &&
    ! grep -q "^Resumed" "$W/a2.out"; then
     note "a list without s=${SV[0]}: the other two done, its checkpoint kept and reported"
@@ -75,7 +77,7 @@ mkdir "$W/fkeep" && cp "$W"/f_r*.ckpt* "$W/fkeep/"
 "$T" $C "$W/L1.txt" --m 6 --out "$W/f" > /dev/null 2>&1
 cp "$W"/fkeep/* "$W/"
 "$T" $C "$W/L1.txt" --m 6 --out "$W/f" -v > "$W/f3.out" 2> "$W/f3.err"
-if [ "$(grep -c "checkpoint(s) for s already finished in .* are ignored (not deleted): ${SV[0]}" "$W/f3.err")" -eq 2 ] &&
+if [ "$(grep -c "checkpoint(s) for s already finished in .* are ignored (not deleted): .*f_r${R}_s${SV[0]}\.ckpt" "$W/f3.err")" -eq 2 ] &&
    [ -f "$(ck f "${SV[0]}")" ] && [ "$(grep -c . "$W/f.results.txt")" -eq 1 ] &&
    ! grep -q "^Resumed" "$W/f3.out"; then
     note "a checkpoint of s=${SV[0]}, already finished: ignored, kept, noted twice"

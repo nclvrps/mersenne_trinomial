@@ -1239,13 +1239,44 @@ s = 588 to degree 75 ("588 u75", as tsfactor_cpu). On Gord's card in R8:
 nvcc build, every suite PASS, and the step-5 survivor in 175.8 s with the
 same factor.
 
-### tsfactor round 13 — verified here (both builds, GPU under emulation)
+### tsfactor round 13 — verified on the GPU (Gord, TESTPLAN_R9)
 
 No change to the arithmetic or the checks. The changes are lists, `-u`,
 `--range`, `--intervals`, stream mode and `--workers`, all verified by
 `ts_lines.sh`, `ts_ckpt10.sh` (with case 1b) and `ts_regress.sh` on both
-builds, plus a full-size `--workers` interrupt-and-resume. Not yet
-through nvcc, and `--workers` not yet measured on Zen 2 (TESTPLAN_R9).
+builds, plus a full-size `--workers` interrupt-and-resume. On Gord's
+machine in R9: nvcc build, every suite PASS, `--workers` on six cores.
+
+### tsfactor round 14 — verified here (both builds, GPU under emulation)
+
+One new checked computation: the h-table **rebuilt from y = x^(2^k)**
+(tsfactor handoff, Round 14).  Its checks:
+
+* **y**, by k squarings of one residue under a Gerbicz chain (mechanism 1
+  on a single residue, as irred's): F^L(D) == D + V + Y per window of L
+  blocks of L squarings; the verified start kept twice (V, V2).  A single
+  fault in a squaring or in a waiting residue is detected
+  deterministically, as in irred (§ irred handoff 3.1).
+* **the table**, by mechanism 2 with y given: (1 + y)(1 + S) ==
+  (1 + y)^(2^m), against the verified copy of y in RB_V, a buffer the
+  build does not read.  The identity holds for ANY y and the table built
+  correctly from it, so it cannot vouch for y (the chain does).
+  * A fault during the build leaves an error e != 0 in the digest S: a
+    coefficient error is carried through the later steps multiplied by
+    units ((1 + y) and Frobenius powers), so the sum of the coefficients
+    keeps a nonzero error.  The two sides then differ by (1 + y)e, and
+    (1 + y) = (1 + x)^(2^k) is a unit mod T: detected deterministically.
+  * A table built consistently from a copy y' of y damaged before the
+    build began passes only if (1 + y')^(2^m - 1) = (1 + y)^(2^m - 1).  In
+    a factor field of degree d that is a chance of about 2^(gcd(m,d) - d):
+    negligible, as every factor of T has degree > k here.
+
+Verified: the selftest's rebuilt table equals init_h_at's word for word
+(120 cases), 12 injected faults (6 in y, 6 in the table) all caught with
+the right table; ts_regress's new fault sites `rby` and `rbt` caught with
+identical results; at full size on the CPU build, x^(2^30000) for
+s = 12338357 equals irred's residue 97b488763a1f6c36.  Not yet through
+nvcc (TESTPLAN_R10).
 
 ### `tsfactor` — NOT verified
 
@@ -1261,5 +1292,7 @@ through nvcc, and `--workers` not yet measured on Zen 2 (TESTPLAN_R9).
   13% faster per degree than factor_ec; tsfactor handoff, round 12).
   Cloud CPUs: not measured.
 * ~~tsfactor_gpu round 12 on the GPU~~ (TESTPLAN_R8: above).
-* **tsfactor round 13 through nvcc, and --workers on six cores**
-  (TESTPLAN_R9).
+* ~~tsfactor round 13 through nvcc, and --workers on six cores~~
+  (TESTPLAN_R9: above).
+* **tsfactor round 14 through nvcc; the rebuilt table and its checks on
+  the GPU** (TESTPLAN_R10).

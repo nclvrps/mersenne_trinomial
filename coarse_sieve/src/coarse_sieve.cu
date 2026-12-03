@@ -4486,8 +4486,9 @@ static int selftest_main(const char *engine) {
     return fail ? 1 : 0;
 }
 
-// the release version (a string); 1.0: the first release (2026-11-30)
-#define COARSE_SIEVE_VERSION "1.0"
+// the release version (a string); 1.0: the first release (2026-11-30);
+// 1.0.1: --version and --help before the WSL2 note (2026-12-01)
+#define COARSE_SIEVE_VERSION "1.0.1"
 
 static void usage(const char *prog) {
     fprintf(stderr,
@@ -4536,6 +4537,16 @@ static bool parse_degrees(const char *s, int &lo, int &hi) {
 }
 
 int main(int argc, char **argv) {
+    // --version and --help first, before any note about the environment
+    if (argc >= 2 && !strcmp(argv[1], "--version")) {
+        printf("coarse_sieve %s\n", COARSE_SIEVE_VERSION);
+        return 0;
+    }
+    if (argc >= 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help") ||
+                      !strcmp(argv[1], "-?"))) {
+        usage(argv[0]);
+        return 0;
+    }
     // COARSE_TUNE=0 turns the per-degree auto-tuning off (like --no-tune);
     // COARSE_TUNE_MIN=d tunes from degree d up (default 40)
     if (const char *e = getenv("COARSE_TUNE")) g_tune = atoi(e) != 0;
@@ -4612,15 +4623,6 @@ int main(int argc, char **argv) {
     }
     if (argc >= 2 && !strcmp(argv[1], "--selftest"))
         return selftest_main(argc >= 3 ? argv[2] : nullptr);
-    if (argc >= 2 && !strcmp(argv[1], "--version")) {
-        printf("coarse_sieve %s\n", COARSE_SIEVE_VERSION);
-        return 0;
-    }
-    if (argc >= 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help") ||
-                      !strcmp(argv[1], "-?"))) {
-        usage(argv[0]);
-        return 0;
-    }
     if (argc < 4) { usage(argv[0]); return 1; }
 
     char *rend = nullptr;

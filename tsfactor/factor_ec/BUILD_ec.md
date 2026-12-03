@@ -5,6 +5,11 @@ directory; **`factor_ec`** is that program with error checking and, since
 3.01, factor_modified's faster squaring and `-Z` (`factor_ec.cpp` =
 `factor.cpp` + `factor_ec.patch`).
 
+## 3.04 (tsfactor round 14)
+
+`factor_ec --version` prints its one line and nothing else (3.03 printed
+the command line and the banner first, on stderr).  Nothing else changed.
+
 ## 3.03 (tsfactor round 13)
 
 `--version` prints `factor_ec 3.03`.  Nothing else changed.

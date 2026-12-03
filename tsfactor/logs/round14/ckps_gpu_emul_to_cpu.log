@@ -1,0 +1,14 @@
+survivors used: 84 105 170
+interrupted s=84: a_r9689_s84.ckpt 8920 bytes, a_r9689_s84.ckps 1624 bytes
+resumed from the small checkpoint alone, at m=4 (written at m=6): result identical, no checkpoint left
+--rebuild-from 1 (every table rebuilt): 81 results identical
+"105 u1807": table rebuilt at degree 1808, result identical
+alice's .ckps given to bob as a list: copied, resumed at m=5; bob interrupted and the same command again: his own checkpoint resumed, nothing copied; result identical; alice's file untouched
+the same command once bob has finished: not copied, nothing left behind
+refused when the receiving --out has an older checkpoint of that s
+--ckps-threshold 100000: no small checkpoint below that degree
+--ec-fault rby:1: injected, caught (EC FAIL [h-table initialisation]), result identical
+--ec-fault rby:40: injected, caught (EC FAIL [h-table initialisation]), result identical
+--ec-fault rbt:1: injected, caught (EC FAIL [h-table initialisation]), result identical
+a small checkpoint of tsfactor_gpu resumed by tsfactor_cpu at m=4: result identical
+ts_ckps: all PASS

@@ -7,12 +7,11 @@ CPU; sometimes the workers run independently in disjoint ranges. Workers
 might occasionally resume each other's checkpoints, but at
 r = 136279841 a checkpoint is 550 MB or more, too big to keep many.
 
-This note is a proposal to discuss. Rounds 12–13 implemented the program
-changes it lists (§2.9) except the small checkpoints. With them the two
-tsfactor programs can run the campaign from plain files without a
-wrapper: see `docs/quickstart.md` and §2.12. The database itself is on
-hold. The
-facts it rests on come first, because two of them change the picture.
+This note is a proposal to discuss. Rounds 12–14 implemented the program
+changes it lists (§2.9). With them the two tsfactor programs can run the
+campaign from plain files without a wrapper: see `docs/quickstart.md` and
+§2.12. The database itself is on hold. The facts it rests on come first,
+because two of them change the picture.
 
 ---------------------------------------------------------------------------
 ## 1. Facts that shape the design
@@ -32,8 +31,8 @@ inside a stage:
 Such survivors are best kept by the worker that has them. A compact way to
 move a deep survivor between machines would be a 17 MB record, x^(2^d)
 alone. The h-table can be rebuilt from it with about m²/2 products (GPU
-m = 34: ~2 min, independent of d). That is a possible tsfactor feature,
-listed in §2.9.
+m = 34: ~2 min, independent of d). Round 14 implemented a variant, the
+small checkpoint (`.ckps`, §2.9 item 4).
 
 **1.2 Where the time goes, per survivor, on Gord's machines** (round 10–11
 logs):
@@ -172,8 +171,8 @@ same machine can therefore take over a survivor whose lease expired:
 A disk budget, say the newest N checkpoints per machine, deletes the rest.
 Losing one costs at most a redone interval.
 
-Across machines, the 17 MB x^(2^d) record of §1.1 would be the thing to
-move, if it is ever implemented.
+Across machines, the 17 MB small checkpoint (`.ckps`, round 14) is the
+thing to move.
 
 ### 2.6 irred in the pipeline
 
@@ -211,9 +210,9 @@ script can then retire.
 
 ### 2.9 Program changes that would make it cleaner (tsfactor)
 
-Status after round 13. Items 1–3 are done, and so are the further changes
-Gord proposed in his round-13 message (lists, -u, --range, --intervals,
---workers). Item 4 is designed and scheduled for round 14.
+Status after round 14: all four items are done, and so are the further
+changes Gord proposed in his round-13 message (lists, -u, --range,
+--intervals, --workers).
 
 1. **Per-line degrees: done** (rounds 12–13). A list line is one of:
    * "s" or "s u", which take the degree given by `-u D`; without -u such
@@ -237,7 +236,11 @@ Gord proposed in his round-13 message (lists, -u, --range, --intervals,
 3. **The degree reached on "u" lines: done** (round 12), plus
    `--intervals N`: stop after N intervals, so the CPU stage can be "one
    gcd per survivor" with no fixed `--maxd`.
-4. **Small checkpoints (`.ckps`, Gord's name): round 14.**
+4. **Small checkpoints (`.ckps`, Gord's name): done in round 14**, as
+   below, with `--ckps-threshold` (default 100000) and `--rebuild-from`
+   (default: by the timings).  A `.ckps` (or `.ckpt`) given as a list is
+   copied to that run's --out and resumed: the hand-over.  The record is
+   tsfactor_handoff.md, Round 14.  The design as written before it:
    * **What it holds:**
      * the header of a `.ckpt`: r, s, the degree k of a block start, the
        interval and schedule state, the tuning;
@@ -290,17 +293,26 @@ Gord proposed in his round-13 message (lists, -u, --range, --intervals,
 
 ### 2.10 Questions for Gord
 
-* Will cloud workers be wanted in the same live wavefront (2.7 b), or are
-  ranges per machine enough (2.7 a)?
-* Should D1 stay a fixed setting (279), or follow measured speeds? With
-  the GPU 9x faster per degree, D1 mainly balances how long the CPU and
-  GPU queues are.
-* Should deep survivors go to irred automatically, and from what degree?
+Answered by Gord (2026-11-30):
+
+* ~~Will cloud workers be wanted in the same live wavefront (2.7 b), or are
+  ranges per machine enough (2.7 a)?~~ Ranges: cloud workers and campaign
+  participants will work on disjoint ranges (`--range`).
+* ~~Should D1 stay a fixed setting (279), or follow measured speeds?~~ It
+  need not stay fixed: with per-line "s uD", tsfactor_cpu can stop at
+  whatever degree suits (`--maxd D`, or `--intervals N`), and the next
+  stage starts from what each line says.
+* ~~Should deep survivors go to irred automatically, and from what
+  degree?~~ No: it is each user's choice, and the `.ckps` hand-over makes
+  it easy -- stop a deep survivor, run irred, and if it is reducible give
+  the 17 MB `.ckps` to someone else to finish.
 * ~~Is a 1% cross-check audit wanted?~~ No (Gord): check-ntl verifies
   every factor quickly, the gap-free coverage of each 1M range is checked
   with `cut | sort -n` against `seq`, irred checks the few primitive
   candidates, and the programs check themselves.
-* Python only, as now? (I would keep it to the standard library.)
+* ~~Python only, as now?~~ A replacement for mersenne_trinomial.py (now in
+  `deprecated/`) need not be Python.  Meanwhile the programs themselves
+  are the harness (`quickstart.md`).
 
 ### 2.11 Gord's reply (round 12), and a file-only variant
 

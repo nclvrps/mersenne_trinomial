@@ -1,0 +1,11 @@
+survivors used: 105 170 188
+interrupted s=105: checkpoint a_r9689_s105.ckpt
+a list without s=105: the other two done, its checkpoint kept and reported
+the set-aside s=105 resumed later: results identical, no checkpoint left
+a checkpoint of s=105, already finished: ignored, kept, noted twice
+two interrupted survivors resumed by one run (first), results identical
+tuning: timed at a fresh start, taken from the checkpoint on resume, timed again with --retune
+schedule: [schedule costs from the checkpoint: gcd 0.00125 s, 0.051 ms/degree: G 24 degrees]
+lock: a second run with the same --out refuses (status 1)
+cross-build resume: tsfactor_gpu -> tsfactor_cpu: tuned again, state carried over, results identical
+ts_ckpt10: all PASS
