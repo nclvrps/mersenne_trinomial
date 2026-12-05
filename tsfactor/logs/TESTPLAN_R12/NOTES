@@ -1,0 +1,1 @@
+See the file tee.log, which illustrates the problem of instant termination on Ctrl-C when the output of tsfactor_gpu is piped to tee.
