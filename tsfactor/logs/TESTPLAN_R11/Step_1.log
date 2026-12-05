@@ -1,0 +1,20 @@
+$ cd tsfactor/tsfactor
+
+$ make
+== NTL: OK (-lntl -lgf2x -lgmp), gf2x called directly ==
+g++ -O3 -march=native -Wall -Wextra -fopenmp -I. -Icommon -I../../include -DHAVE_NTL -DHAVE_GF2X -o tsfactor_cpu tsfactor_cpu.cpp gf2_gcd_ntl.cpp -lntl -lgf2x -lgmp -pthread
+== NTL: OK (-lntl -lgf2x -lgmp), gf2x called directly ==
+nvcc -O3 -arch=native -Xcompiler -march=native -I. -Icommon -I../../include -DHAVE_NTL -DHAVE_GF2X -o tsfactor_gpu tsfactor_gpu.cu gf2_gcd_ntl.cpp -lntl -lgf2x -lgmp -Xcompiler -pthread
+
+
+$ ./tsfactor_cpu --selftest | tail -1
+SELFTEST: all PASS
+
+
+$ ./tsfactor_gpu --selftest | tail -1
+SELFTEST: all PASS
+
+
+$ ./tsfactor_cpu --version; ./tsfactor_gpu --version
+tsfactor_cpu 1.2 (round 15, CPU build)
+tsfactor_gpu 1.2 (round 15, GPU build)

@@ -1,0 +1,33 @@
+# Round 15: the GPU memory check at full size, emulated GPU with EMUL_FREE_MB=900 (the emulator reports 900 MB free)
+$ EMUL_FREE_MB=900 tsfactor_gpu 136279841 l.txt -u 55 --maxd 70 --no-tune --out x      (l.txt: 588)
+(status 0)
+tsfactor_gpu 1.2 (round 15, GPU build, CUDA emulation)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to x.ec.log
+1 survivors from l.txt
+GPU squaring kernel: k8 21.847 ms (fused 38.885, k2 28.072, k4 27.424; --sq-kernel to choose)
+tuning: compiled-in defaults (--no-tune): FFT fused tlv=3 blv=3 maxch=0, m=32 (t_sq 23.081 ms, t_mul 23005.3 ms)
+note: m=16 instead of 32: the GPU has 900 MB free (of 900 MB), and the h-tables take 32 MB per unit of m
+GPU memory (fixed at startup, independent of q/depth): h-tables 520 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 900 of 900 MB still free
+host memory: h-table copies 260 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=16 gcd-mt=1
+block size 15 instead of 16 for the scan 56..70: 1 blocks end at 70 = --maxd (m=16: at 71)
+588 u70
+error checking: 1 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+x.results.txt:
+588 u70
+
+$ EMUL_FREE_MB=500 (m = 8 does not fit either)
+(status 1)
+tsfactor_gpu 1.2 (round 15, GPU build, CUDA emulation)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to y.ec.log
+1 survivors from l.txt
+GPU squaring kernel: k8 16.567 ms (fused 36.977, k2 18.423, k4 21.149; --sq-kernel to choose)
+tuning: compiled-in defaults (--no-tune): FFT fused tlv=3 blv=3 maxch=0, m=34 (t_sq 19.360 ms, t_mul 21964.5 ms)
+ERROR: not enough GPU memory: 500 MB free of 500 MB, and m=8 needs 630 MB (the h-tables take 32 MB per unit of m; m=8 is the least).  Close other programs that use the GPU, or run fewer --workers.

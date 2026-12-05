@@ -91,19 +91,9 @@ rebuild   --rebuild-from 1 --gcd-finish-bits 256
 EOF
 done
 
-# ---- environment-variable options (what a wrapper script would use)
+# ---- injected faults: detected, recovered, same results
 R=4423; S=surv$R.txt
 C="$R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2"
-TSFACTOR_ARGS="--ecg-xgcd,--ecw,4" run env_$R $C
-if cmp -s "$W/ref_$R.results.txt" "$W/env_$R.results.txt" &&
-   grep -q "ecg-xgcd" "$W/env_$R.err" &&
-   grep -q "chain every 4 block" "$W/env_$R.err"; then
-    note "TSFACTOR_ARGS: options taken from the environment, results identical"
-else
-    bad "TSFACTOR_ARGS"
-fi
-
-# ---- injected faults: detected, recovered, same results
 caught() {   # detections + transfer re-reads + in-place repairs in NAME.err
     sed -n 's/^error checking: .* verified; \([0-9]*\) detection(s), [0-9]* restart(s), \([0-9]*\) in-place repair(s), \([0-9]*\) transfer re-read(s).*/\1 \2 \3/p' \
         "$W/$1.err" | awk '{print $1 + $2 + $3}'

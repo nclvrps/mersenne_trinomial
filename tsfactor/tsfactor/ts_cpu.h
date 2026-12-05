@@ -834,6 +834,7 @@ struct TsCPU : TsDev {
         for (int j = 0; j < m; j++) memset(slot[j], 0, stride * sizeof(u64));
         memcpy(slot[0], y, stride * sizeof(u64));      // E_1: e_1 = y
         for (int t = 2; t <= m; t++) {
+            if (g_stop) return;        // round 15: the caller stops too
             for (int j = 0; j <= t - 2; j++) {         // e_1..e_(t-1) squared
                 sq(slot[j], spare[0], T2);
                 std::swap(slot[j], spare[0]);

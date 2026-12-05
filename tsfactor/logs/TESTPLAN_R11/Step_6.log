@@ -1,0 +1,28 @@
+$ cat l1.txt
+588
+
+
+$ time ./tsfactor_gpu 136279841 l1.txt -u 55 --out wd --watchdog-mins 0.2 \
+        --test-stall-after-blocks 5
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to wd.ec.log
+1 survivors from l1.txt
+GPU squaring kernel: k2 0.126 ms (fused 0.229, k4 0.130, k8 0.143; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.126 ms, t_mul 229.3 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+
+*** no progress for 16 seconds: stopping (exit status 3; the checkpoints on disk stand; --watchdog-mins) ***
+
+real    0m31.198s
+user    0m11.454s
+sys     0m3.249s
+
+
+$ echo $?
+3

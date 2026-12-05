@@ -1,0 +1,12 @@
+Step 3 already attempted --workers 4, and it did not detect memory correctly.
+
+In Step 3, later workers almost always reported the same "still free" memory as Worker 1 did, but there were two exceptions:
+
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-tables 1430 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 759 of 8192 MB still free
+
+and
+
+worker 4: GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 568 of 8192 MB still free
+
+
+Maybe it does detects the memory, but with some delay, so perhaps a staggered start of workers might somehow fix the problem? I am just speculating here.

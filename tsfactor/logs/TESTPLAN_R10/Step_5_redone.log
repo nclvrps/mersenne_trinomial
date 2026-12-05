@@ -1,0 +1,127 @@
+$ cat d1m.txt
+12338357 u999999
+
+
+$ ./tsfactor_gpu 136279841 d1m.txt --ckpt-mins 1 --out alice -v
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to alice.ec.log
+1 survivors from d1m.txt
+GPU squaring kernel: k2 0.123 ms (fused 0.228, k4 0.126, k8 0.142; --sq-kernel to choose)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.3 ms
+  fused tlv=2 blv=2 maxch=off           197.5 ms
+  fused tlv=2 blv=3 maxch=off           196.1 ms
+  fused tlv=2 blv=4 maxch=off           206.9 ms
+  fused tlv=3 blv=2 maxch=off           152.7 ms
+  fused tlv=3 blv=3 maxch=off           151.1 ms
+  fused tlv=3 blv=4 maxch=off           161.3 ms
+  fused tlv=4 blv=2 maxch=off           278.7 ms
+  fused tlv=4 blv=3 maxch=off           276.9 ms
+  fused tlv=4 blv=4 maxch=off           287.2 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.5 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 999999)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 244.805625 (h-table rebuilt from x^(2^1000000), residue 2f0ad6f634e15d82)
+Current q 1320
+Interval 1000000..1055439:
+^C  [checkpoint written: s=12338357 k_iv=1000000 blk=103/1320 alice_r136279841_s12338357.ckpt]
+  [small checkpoint written: s=12338357 at degree 1004326 alice_r136279841_s12338357.ckps]
+error checking: 103 blocks and 14 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 0 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+
+
+$ ls -la alice_r136279841_s12338357.ckp*
+  17035392 Dec  4 15:10 alice_r136279841_s12338357.ckps
+ 732504720 Dec  4 15:10 alice_r136279841_s12338357.ckpt
+
+
+$ ./tsfactor_gpu 136279841 alice_r136279841_s12338357.ckps --m 36 \
+        --maxd 1050000 --out bob -v
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to bob.ec.log
+1 survivors from alice_r136279841_s12338357.ckps
+alice_r136279841_s12338357.ckps: small checkpoint of s=12338357 at degree 1004326 -> bob_r136279841_s12338357.ckps
+1 survivor(s) of the lists have checkpoints and go first
+GPU squaring kernel: k2 0.124 ms (fused 0.253, k4 0.131, k8 0.147; --sq-kernel to choose)
+tuning: from the checkpoint of s=12338357 (made by this binary on this device): FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.5 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1170 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5507 of 8192 MB still free
+host memory: h-table copies 585 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=36 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 999999)
+note: s=12338357 resumes from bob_r136279841_s12338357.ckps at degree 1004326: the h-table is rebuilt there first
+Maximal degree checked reduced to 1050000
+Resumed s=12338357 from its small checkpoint at degree 1004326 (interval begun at 1000000)
+Interval 1000000..1004325 (scanned before the small checkpoint):
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+   gcd 1000000..1004325 took 17.257162
+  [interrupt: the table rebuild for s=12338357 stops here; the next run starts it again from the same checkpoint or list line]
+error checking: 0 blocks and 0 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+
+
+$ ls -l bob*
+        0 Dec  4 15:12 bob.results.txt
+ 17035392 Dec  4 15:12 bob_r136279841_s12338357.ckps
+
+
+$ ./tsfactor_gpu 136279841 alice_r136279841_s12338357.ckps --m 36         --maxd 1050000 --out bob -v
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to bob.ec.log
+1 survivors from alice_r136279841_s12338357.ckps
+0 already completed in bob.results.txt
+alice_r136279841_s12338357.ckps: not copied: bob_r136279841_s12338357.ckps is at degree 1004326, as far or further
+1 survivor(s) of the lists have checkpoints and go first
+GPU squaring kernel: k2 0.129 ms (fused 0.231, k4 0.132, k8 0.147; --sq-kernel to choose)
+tuning: from the checkpoint of s=12338357 (made by this binary on this device): FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.5 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1170 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5507 of 8192 MB still free
+host memory: h-table copies 585 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=36 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 999999)
+note: s=12338357 resumes from bob_r136279841_s12338357.ckps at degree 1004326: the h-table is rebuilt there first
+Maximal degree checked reduced to 1050000
+Resumed s=12338357 from its small checkpoint at degree 1004326 (interval begun at 1000000)
+Interval 1000000..1004325 (scanned before the small checkpoint):
+   gcd 1000000..1004325 took 17.407189
+Exponentiation took 209.641143 (h-table rebuilt from x^(2^1004326), residue 5ac22b5cb9e80560)
+Current q 1269
+Reducing q to 1269
+Interval 1004326..1050009:
+   squares/products took 483.6 (wct 483.6), per term 0.011 (wct 0.011)
+   gcd 1004326..1050009 took 17.609709
+12338357 u1050009
+== s=12338357 done in 729.0 s (45684 degrees) ==
+error checking: 1269 blocks and 160 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 2 gcd(s) certified, 0 not certified
+done: 0 found, 1 u
+
+
+$ ls -l bob*
+ 18 Dec  4 15:27 bob.results.txt
+
+$ cat bob.results.txt
+12338357 u1050009
+
+$ ls -l alice*
+         0 Dec  4 15:05 alice.results.txt
+  17035392 Dec  4 15:10 alice_r136279841_s12338357.ckps
+ 732504720 Dec  4 15:10 alice_r136279841_s12338357.ckpt

@@ -1,0 +1,71 @@
+$ ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 \
+        --workers 2 --out w2i
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w2i.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.125 ms (fused 0.230, k4 0.127, k8 0.143; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.123 ms, t_mul 228.7 ms) (10.5 s)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4 workers=2
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+41 124 p11c8...
+65 56 p13f8...
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+96 94 p68be...
+worker 1: GPU turns: waited 0 s in all for the GPU
+worker 1: error checking: 19 blocks and 8 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 2 gcd(s) certified, 0 not certified
+worker 1: interrupted: 2 found, 0 u; exiting
+138 103 pbf92...
+worker 2: GPU turns: waited 7 s in all for the GPU
+worker 2: error checking: 19 blocks and 8 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 2 gcd(s) certified, 0 not certified
+worker 2: interrupted: 2 found, 0 u; exiting
+interrupted (2 workers): 4 found, 0 u
+
+
+$ ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 \
+        --workers 2 --out w2i
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w2i.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+4 already completed in w2i.results.txt
+2 survivor(s) of the lists have checkpoints and go first
+GPU squaring kernel: k2 0.123 ms (fused 0.229, k4 0.126, k8 0.141; --sq-kernel to choose)
+tuning: from the checkpoint of s=198 (made by this binary on this device): FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.123 ms, t_mul 228.7 ms)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4 workers=2
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+198 59 pa8d2...
+215 114 p6c33...
+216 62 p67d6...
+264 66 p52a2...
+266 453 p2cf2...
+278 141 p3ab3...
+279 117 p2f0b...
+320 74 p4855...
+335 170 p6095...
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+worker 1: GPU turns: waited 0 s in all for the GPU
+worker 1: error checking: 50 blocks and 17 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 5 gcd(s) certified, 0 not certified
+worker 1: interrupted: 5 found, 0 u; exiting
+444 81 p2811...
+worker 2: GPU turns: waited 9 s in all for the GPU
+worker 2: error checking: 50 blocks and 17 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 5 gcd(s) certified, 0 not certified
+worker 2: interrupted: 5 found, 0 u; exiting
+interrupted (2 workers): 10 found, 0 u

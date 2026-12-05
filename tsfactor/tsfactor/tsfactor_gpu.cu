@@ -85,7 +85,10 @@ Some code may have been inspired by:
 // 1.1 (round 14, 2026-12-01): small checkpoints (.ckps), h-tables rebuilt
 // from x^(2^k), checkpoint files as lists, no --pend-max (no speculation),
 // lines of any length.
-#define TSFACTOR_GPU_VERSION "1.1"
+// 1.2 (round 15): --workers on the GPU (turns on the device, one tuning,
+// a memory check), --gpu-gcd off by default, the watchdog, an
+// interruptible table rebuild, TSFACTOR_ARGS gone.
+#define TSFACTOR_GPU_VERSION "1.2"
 #include "ts_cpu.h"     // the CPU backend: checked against TsGPU by --selftest
 
 // ---------------------------------------------------------------------------
@@ -202,6 +205,7 @@ struct TsGPU : TsDev {
     int sqk = TRSQ_K2;
     int sq_pin = -1;           // --sq-kernel: no timing
     bool sq_auto = false;      // time the kernels in init() (ts_main's device)
+    bool sq_quiet = false;     // round 15: a GPU worker's pinned kernel: no line
     double sq_ms[SQ_NPATH] = {0, 0, 0, 0, 0};
     TrsqParams TP;
 
@@ -264,8 +268,9 @@ struct TsGPU : TsDev {
     void pick_sq_kernel() {
         if (sq_pin >= 0) {
             sqk = sq_pin;
-            fprintf(stderr, "GPU squaring kernel: %s (--sq-kernel)\n",
-                    sq_name(sqk));
+            if (!sq_quiet)
+                fprintf(stderr, "GPU squaring kernel: %s (--sq-kernel)\n",
+                        sq_name(sqk));
             return;
         }
         const u64 s_sv = s;
@@ -611,6 +616,7 @@ struct TsGPU : TsDev {
         for (u64 t = 0; t < kstart; t++) {
             square_all_step();
             if (ec_inject_now(ECI_INIT)) inject_h(ECI_INIT);
+            if ((t & 1023) == 1023) ts_heartbeat();
         }
     }
 
@@ -695,6 +701,7 @@ struct TsGPU : TsDev {
         CUCHK(cudaMemcpy(hslot(0), y, nw * sizeof(u64),
                          cudaMemcpyDeviceToDevice));   // E_1: e_1 = y
         for (int t = 2; t <= m; t++) {
+            if (g_stop) return;        // round 15: the caller stops too
             for (int j = 0; j <= t - 2; j++) {         // e_1..e_(t-1) squared
                 square_slot(hslot(j), dTmp);
                 CUCHK(cudaMemcpy(hslot(j), dTmp, nw * sizeof(u64),
@@ -1483,13 +1490,18 @@ static int gpu_bench(u64 r, u64 s) {
 // the GPU build's platform
 
 struct GpuPlatform : TsPlatform {
-    int device = -1;
+    int device = -1;           // this process's device (-1: the default)
+    std::vector<int> devlist;  // --device A[,B...] (round 15: a list)
     int sq_pin = -1;           // --sq-kernel (TsGPU::sqk value), -1: time them
     bool fft_pinned = false;
     FftCfg fft_pin = {true, GF2C_TAYLOR_LV_DEFAULT, GF2C_BFLY_LV_DEFAULT, 0};
 
     const char *prog() const override { return "tsfactor_gpu"; }
+#ifdef TRSQ_EMUL                 // round 15: tests tell the emulation apart
+    const char *build() const override { return "GPU build, CUDA emulation"; }
+#else
     const char *build() const override { return "GPU build"; }
+#endif
     const char *version() const override { return TSFACTOR_GPU_VERSION; }
     std::string fingerprint() override {
         cudaDeviceProp p;
@@ -1507,6 +1519,33 @@ struct GpuPlatform : TsPlatform {
         return b;
     }
     bool has_gpu_gcd() const override { return true; }
+    // round 15: --workers on one GPU (or several: --device A,B,...)
+    bool can_fork_workers() const override { return true; }
+    bool device_after_fork() const override { return true; }
+    std::vector<int> device_list() const override { return devlist; }
+    void select_device(int dev) override {
+        if (dev < 0) return;
+        int n = 0;
+        if (cudaGetDeviceCount(&n) != cudaSuccess || dev >= n) {
+            fprintf(stderr, "ERROR: --device %d: this machine has %d CUDA "
+                    "device(s)\n", dev, n);
+            exit(4);
+        }
+        device = dev;
+        cudaSetDevice(dev);
+    }
+    int kernel_of(TsDev &Gd) override { return static_cast<TsGPU &>(Gd).sqk; }
+    void pin_kernel(TsDev &Gd, int k, bool quiet) override {
+        TsGPU &G = static_cast<TsGPU &>(Gd);
+        if (k >= 0) G.sq_pin = k;
+        G.sq_quiet = quiet;
+    }
+    bool mem_info(size_t &f, size_t &t) override {
+        return cudaMemGetInfo(&f, &t) == cudaSuccess;
+    }
+    size_t table_bytes_per_m(TsDev &Gd) override {   // dH[0] + dH[1]
+        return 2 * static_cast<TsGPU &>(Gd).nw * sizeof(u64);
+    }
     bool parse_opt(const std::string &a, int &i, int argc,
                    char **argv) override {
         auto need = [&](const char *o) -> const char * {
@@ -1514,7 +1553,25 @@ struct GpuPlatform : TsPlatform {
                                  exit(1); }
             return argv[++i];
         };
-        if (a == "--device") { device = atoi(need("--device")); return true; }
+        if (a == "--device") {         // N, or a list A,B,... (repeatable)
+            std::string v = need("--device");
+            size_t p = 0;
+            while (p <= v.size()) {
+                size_t q = v.find(',', p);
+                if (q == std::string::npos) q = v.size();
+                std::string t = v.substr(p, q - p);
+                char *e = nullptr;
+                long d = strtol(t.c_str(), &e, 10);
+                if (t.empty() || *e || d < 0 || d > 63) {
+                    fprintf(stderr, "bad --device %s (N, or a list like "
+                            "0,1)\n", v.c_str());
+                    exit(1);
+                }
+                devlist.push_back((int)d);
+                p = q + 1;
+            }
+            return true;
+        }
         if (a == "--legacy-sq") { sq_pin = TsGPU::SQ_LEGACY; return true; }
         if (a == "--sq-kernel") {
             std::string v = need("--sq-kernel");
@@ -1544,10 +1601,12 @@ struct GpuPlatform : TsPlatform {
     }
     const char *usage_extra() const override {
         return "GPU build:\n"
-               "  --device N      CUDA device index (multi-GPU: one process\n"
-               "                  per GPU, each with its own --out)\n"
+               "  --device N[,M...]  CUDA device(s); with --workers the workers\n"
+               "                  take them in turn (worker k on the k-th,\n"
+               "                  cyclically)\n"
                "  --gpu-gcd       gcd engine with its big multiplications on\n"
-               "                  the GPU (certified as usual)\n"
+               "                  the GPU (certified as usual; off by default\n"
+               "                  since round 15: no faster, 610 MB more)\n"
                "  --gpu-gcd-min-bits N   offload mults with an operand >= N\n"
                "  --fft legacy|TLV,BLV[,MAXCH]   pin the FFT configuration\n"
                "                  instead of timing it at start-up\n"
@@ -1556,7 +1615,9 @@ struct GpuPlatform : TsPlatform {
                "                  start and takes the fastest; legacy is the\n"
                "                  original 3-kernel path (= --legacy-sq)\n";
     }
-    void start() override { if (device >= 0) cudaSetDevice(device); }
+    // (round 15: no device call here but in select_device, in the process
+    // that uses the device: GPU workers fork before any)
+    void start() override {}
     TsDev *make_dev() override {
         TsGPU *g = new TsGPU();
         g->sq_pin = sq_pin;
@@ -1660,20 +1721,26 @@ struct GpuPlatform : TsPlatform {
 #endif
     }
     u64 default_G0() const override { return 1500; }
-    void mem_report(TsDev &Gd, const SParams &P, bool gpu_gcd) override {
+    void mem_report(TsDev &Gd, const SParams &P, bool gpu_gcd,
+                    const char *who) override {
         TsGPU &G = static_cast<TsGPU &>(Gd);
         double mb = 1.0 / (1024 * 1024);
         double htab = 2.0 * G.m * G.nw * 8 * mb;
         double fft = (2.0 * G.F.n + G.F.n) * 8 * mb;   // dFA+dFB+twiddles
         double scr = (4.0 * G.nw + 2.0 * G.nw2 + G.nw) * 8 * mb;
         double ecm = g_ec.on ? 5.0 * G.nw * 8 * mb : 0;
-        fprintf(stderr, "GPU memory (fixed at startup, independent of "
+        size_t fr = 0, tot = 0;
+        char fb[96] = "";
+        if (cudaMemGetInfo(&fr, &tot) == cudaSuccess)    // round 15
+            snprintf(fb, sizeof fb, "; %.0f of %.0f MB still free",
+                     fr * mb, tot * mb);
+        fprintf(stderr, "%sGPU memory (fixed at startup, independent of "
                 "q/depth): h-tables %.0f MB, FFT %.0f MB, scratch %.0f MB, "
-                "error checking %.0f MB%s\n", htab, fft, scr, ecm,
-                gpu_gcd ? ", +gcd hook ~610 MB" : "");
+                "error checking %.0f MB%s%s\n", who, htab, fft, scr, ecm,
+                gpu_gcd ? ", +gcd hook ~610 MB" : "", fb);
         double snap = (double)G.m * G.nw * 8 * mb;
-        fprintf(stderr, "host memory: h-table copies %.0f MB each, up to 3 "
-                "at a time%s\n", snap,
+        fprintf(stderr, "%shost memory: h-table copies %.0f MB each, up to 3 "
+                "at a time%s\n", who, snap,
                 P.hsnap_mb > 0 ? "" : " (--hsnap-mb 0: 2)");
     }
 };

@@ -1,0 +1,20 @@
+# Round 15: Ctrl-C (SIGINT to the process group) 6 s into a table rebuild, CPU build
+$ tsfactor_cpu 3021377 d.txt --maxd 601000 --m 8 --out x -v      (d.txt: "12345 u599999")
+[1]+  Done                    $TC 3021377 d.txt --maxd 601000 --m 8 --out x -v > x.out 2> x.err
+tsfactor_cpu 1.2 (round 15, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to x.ec.log
+1 survivors from d.txt
+tuning: m=8 (t_sq 0.086 ms per slot, t_mul 20.7 ms) (0.1 s)
+memory: h-table 3 MB, scratch 5 MB, copies of the h-table 3 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=3021377 (degrees from the lines) m=8 gcd-mt=1
+  [interrupt: the table rebuild for s=12345 stops here; the next run starts it again from the same checkpoint or list line]
+error checking: 0 blocks and 0 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 0 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+== s=12345 ==
+(s=12345 is known to have no factor of degree <= 599999)
+Maximal degree checked reduced to 601000
+(status 0, .015096986 s after the interrupt; files: 0 checkpoints)

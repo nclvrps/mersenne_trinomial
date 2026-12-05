@@ -1,0 +1,37 @@
+# Round 15: the watchdog, with the test hook --test-stall-after-blocks (a scan that hangs)
+
+$ tsfactor_cpu 9689 l.txt -u 5 --maxd 2500 --out a --watchdog-mins 0.05 --test-stall-after-blocks 5
+tsfactor_cpu 1.2 (round 15, CPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to a.ec.log
+81 survivors from l.txt
+tuning: m=5 (t_sq 0.000 ms per slot, t_mul 0.0 ms) (0.0 s)
+memory: h-table 0 MB, scratch 0 MB, copies of the h-table 0 MB each (up to 3 at a time)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (300 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=9689 -u 5 m=5 gcd-mt=1
+
+*** no progress for 5 seconds: stopping (exit status 3; the checkpoints on disk stand; --watchdog-mins) ***
+(status 3 after 5 s)
+
+$ tsfactor_gpu (emulated) 9689 l.txt -u 5 --maxd 2500 --out b --workers 2 --watchdog-mins 0.05 --test-stall-after-blocks 40
+tsfactor_gpu 1.2 (round 15, GPU build, CUDA emulation)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to b.ec.log
+81 survivors from l.txt
+GPU squaring kernel: k8 0.003 ms (fused 0.004, k2 0.003, k4 0.003; --sq-kernel to choose)
+tuning: FFT fused tlv=4 blv=3 maxch=0, m=10 (t_sq 0.003 ms, t_mul 0.3 ms) (0.0 s)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=9689 -u 5 m=10 gcd-mt=1 workers=2
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-tables 0 MB, FFT 0 MB, scratch 0 MB, error checking 0 MB; 65536 of 65536 MB still free
+worker 1: host memory: h-table copies 0 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-tables 0 MB, FFT 0 MB, scratch 0 MB, error checking 0 MB; 65536 of 65536 MB still free
+worker 2: host memory: h-table copies 0 MB each, up to 3 at a time
+
+*** worker 1: no progress for 5 seconds: stopping (exit status 3; the checkpoints on disk stand; --watchdog-mins) ***
+
+*** worker 2: no progress for 5 seconds: stopping (exit status 3; the checkpoints on disk stand; --watchdog-mins) ***
+stopped (2 workers): 31 found, 0 u
+*** a worker stopped with exit status 3 (a PERSISTENT FAULT, or no progress for --watchdog-mins): see its message above and b.ec.log ***
+(status 3 after 10 s)

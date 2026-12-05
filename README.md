@@ -30,9 +30,13 @@ in their [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.htm
 
 ## Mersenne primes ##
 
-These programs, especially the GPU variants, are considerably faster than the programs used in 2016 and earlier by Brent et al.
-to test trinomials where *r* is the degree of a Mersenne prime. They also incorporate Gerbicz-style error checking
-and the ability to resume from a checkpoint after interruption.
+These programs have some advantages over the programs used in 2016 and earlier by Brent et al.:
+* most *s* values are determined in advance, leaving only a few percent of survivors needing to be tested
+* considerably faster (especially the GPU variants)
+* Gerbicz-style error-checking
+* automated checkpointing allows resuming a test after interruption
+* memory usage is constant (does not increase with degree depth or interval width)
+* only a few minutes to start when skipping degrees smaller than some value D (even for large D)
 
 See Richard Brent's [Search for Primitive Trinomials](https://maths-people.anu.edu.au/~brent/trinom.html) page
 and [arXiv:1605.09213 [math.NT]](https://arxiv.org/abs/1605.09213).

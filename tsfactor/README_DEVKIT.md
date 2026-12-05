@@ -1,4 +1,4 @@
-# tsfactor_gpu / tsfactor_cpu / factor_ec — round 10 (tsfactor round 14)
+# tsfactor_gpu / tsfactor_cpu / factor_ec — round 11 (tsfactor round 15)
 
 Everything needed to continue this work — in the same conversation or a new
 one — and everything Gord needs to try it. This is the `tsfactor/`
@@ -6,7 +6,36 @@ directory of github.com/nclvrps/mersenne_trinomial (formerly shipped as the
 tsfactor devkit). A new conversation needs the repository (clone it) and
 these docs; nothing else.
 
-## Round 14 (this round): small checkpoints, versions 1.1
+## Round 15 (this round): GPU workers, versions 1.2
+
+* **`tsfactor_gpu --workers N`**: N survivors at once on one GPU (Gord's
+  R10 step 6: two separate processes did the work 1.5x faster than one).
+  * **One tuning:** in a child process, before the workers start, so they
+    do not disturb each other's timing.  The parent never touches CUDA,
+    which is not fork-safe.
+  * **Turns on the GPU:** one worker scans while the others wait for their
+    gcds on the CPU (`--no-gpu-turns` to compare).
+  * **Memory check:** a worker whose h-tables do not fit in the free GPU
+    memory takes a smaller m, or stops with a message.
+  * **`--device 0,1`:** spreads the workers over several GPUs (untested on
+    real hardware).
+* **Also:**
+  * `--gpu-gcd` is off by default (no faster in R10 step 6, 610 MB more);
+  * a **watchdog**: no progress for `--watchdog-mins` (60) stops the run
+    with status 3, and a warning comes when the scan runs over 4x slower
+    than its tuning;
+  * Ctrl-C during a table rebuild stops it at once;
+  * `TSFACTOR_ARGS` is gone.
+* **Versions:** tsfactor_cpu / tsfactor_gpu 1.2.
+* **Docs:** what to run, `docs/TESTPLAN_R11.md`; details,
+  `docs/tsfactor_handoff.md`, section "Round 15"; Gord's R10 results,
+  `logs/TESTPLAN_R10/`.  Tests: `tests/ts_lines.sh` covers the GPU
+  workers.  A sandbox kit (the libraries' sources and scripts for a
+  fresh sandbox) was sent with round 15 as `sandbox_kit_r15.tar.gz`, not
+  in the repository: attach it to a new conversation if the workspace is
+  gone.
+
+## Round 14: small checkpoints, versions 1.1
 
 * **Small checkpoints** (`PREFIX_r<r>_s<s>.ckps`, 17 MB at r =
   136279841): written next to every `.ckpt` from degree 100000 on
@@ -127,21 +156,21 @@ these docs; nothing else.
   measured gcd/scan costs are saved in checkpoints.
 * **factor_ec 3.01**: factor_modified 2.02 merged in (faster squaring, `-Z`;
   `-Z` fixed for q0 > q1).
-* Round 13 went through nvcc on Gord's machine in R9; round 14's code is
+* Round 14 went through nvcc on Gord's machine in R10; round 15's code is
   validated under the CUDA emulation only (no CUDA in the sandbox), with
   gf2x built from Gord's source tree.
-* Documents: `docs/tsfactor_handoff.md` (complete record, Rounds 1–14),
+* Documents: `docs/tsfactor_handoff.md` (complete record, Rounds 1–15),
   `docs/errorcheck_handoff.md` (the mathematics and the ledger, §13),
-  `docs/TESTPLAN_R10.md` (what to run now).
+  `docs/TESTPLAN_R11.md` (what to run now).
 
 ## Layout
 
     README_DEVKIT.md
     docs/
-      tsfactor_handoff.md     COMPLETE record, Rounds 1-14 (Round 14 at the end)
+      tsfactor_handoff.md     COMPLETE record, Rounds 1-15 (Round 15 at the end)
       errorcheck_handoff.md   mathematics, measurements, status ledger (§13)
-      TESTPLAN_R10.md         what to run on the real machine, in order
-      TESTPLAN_R9.md ... _R5.md  earlier rounds' (results in logs/TESTPLAN_R*)
+      TESTPLAN_R11.md         what to run on the real machine, in order
+      TESTPLAN_R10.md ... _R5.md  earlier rounds' (results in logs/TESTPLAN_R*)
     tsfactor/                 the complete source tree
       ts_core.h               driver: everything but the arithmetic
       ts_cpu.h                CPU backend (TsCPU) + its kernel selftests
@@ -168,9 +197,11 @@ these docs; nothing else.
                               adopt/retune, saved schedule costs, the lock,
                               cross-build resume, a checkpoint of a finished s
       ts_lines.sh             "s uD" lines, lists, -u, --range, --intervals,
-                              stream mode, --workers, long lines (rounds 12-14)
-      ts_ckps.sh              NEW (round 14): small checkpoints, tables
-                              rebuilt from x^(2^k), checkpoints as lists
+                              stream mode, --workers (round 15: GPU workers,
+                              turns, --device, the memory check, an
+                              interrupted run), long lines (rounds 12-15)
+      ts_ckps.sh              small checkpoints, tables rebuilt from
+                              x^(2^k), checkpoints as lists (round 14)
       surv3217.txt surv4423.txt surv9689.txt, mksurv.py
     factor_ec/                the CPU reference program (3.04), tools, scripts
       BUILD_ec.md             start here for factor_ec
@@ -269,7 +300,7 @@ host logic. It cannot show a data race and it cannot time a GPU.
 
 ## Where to pick up
 
-The end of Round 14 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
-IDEAS"). First: Gord's TESTPLAN_R10 results (nvcc on round 14; the
-rebuilt tables and a `.ckps` hand-over at full size on the GPU; two GPU
-processes on one card).
+The end of Round 15 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
+IDEAS"). First: Gord's TESTPLAN_R11 results (nvcc on round 15; GPU
+workers with and without turns on his step-6 survivors; the memory check
+on his card under WSL2).

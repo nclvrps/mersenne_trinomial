@@ -1,0 +1,86 @@
+$ cat d1m.txt
+12338357 u999999
+
+$ ./tsfactor_gpu 136279841 d1m.txt --maxd 1000100 --out rbi -v
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to rbi.ec.log
+1 survivors from d1m.txt
+GPU squaring kernel: k2 0.125 ms (fused 0.227, k4 0.128, k8 0.143; --sq-kernel to choose)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      323.5 ms
+  fused tlv=2 blv=2 maxch=off           197.4 ms
+  fused tlv=2 blv=3 maxch=off           195.8 ms
+  fused tlv=2 blv=4 maxch=off           205.8 ms
+  fused tlv=3 blv=2 maxch=off           153.3 ms
+  fused tlv=3 blv=3 maxch=off           151.4 ms
+  fused tlv=3 blv=4 maxch=off           161.3 ms
+  fused tlv=4 blv=2 maxch=off           278.5 ms
+  fused tlv=4 blv=3 maxch=off           278.7 ms
+  fused tlv=4 blv=4 maxch=off           288.1 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=44 (t_sq 0.121 ms, t_mul 228.9 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1430 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5247 of 8192 MB still free
+host memory: h-table copies 715 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=44 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 999999)
+block size 33 instead of 44 for the scan 1000000..1000100: 4 blocks end at 1000131 (m=44: at 1000131)
+Maximal degree checked reduced to 1000100
+^C  [interrupt: the table rebuild for s=12338357 stops here; the next run starts it again from the same checkpoint or list line]
+error checking: 0 blocks and 0 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 0 gcd(s) certified, 0 not certified
+interrupted: 0 found, 0 u; exiting
+
+
+$ ls -l rbi*
+ 0 Dec  4 14:45 rbi.results.txt
+
+
+$ ./tsfactor_gpu 136279841 d1m.txt --maxd 1000100 --out rbi -v
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to rbi.ec.log
+1 survivors from d1m.txt
+0 already completed in rbi.results.txt
+GPU squaring kernel: k2 0.123 ms (fused 0.227, k4 0.126, k8 0.142; --sq-kernel to choose)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      325.3 ms
+  fused tlv=2 blv=2 maxch=off           198.2 ms
+  fused tlv=2 blv=3 maxch=off           196.0 ms
+  fused tlv=2 blv=4 maxch=off           206.5 ms
+  fused tlv=3 blv=2 maxch=off           152.6 ms
+  fused tlv=3 blv=3 maxch=off           152.2 ms
+  fused tlv=3 blv=4 maxch=off           161.3 ms
+  fused tlv=4 blv=2 maxch=off           279.0 ms
+  fused tlv=4 blv=3 maxch=off           278.1 ms
+  fused tlv=4 blv=4 maxch=off           288.0 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.127 ms, t_mul 230.5 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+== s=12338357 ==
+(s=12338357 is known to have no factor of degree <= 999999)
+block size 31 instead of 42 for the scan 1000000..1000100: 4 blocks end at 1000123 (m=42: at 1000125)
+Maximal degree checked reduced to 1000100
+Exponentiation took 183.299069 (h-table rebuilt from x^(2^1000000), residue 2f0ad6f634e15d82)
+Current q 4
+Reducing q to 4
+Interval 1000000..1000123:
+   squares/products took 1.4 (wct 1.4), per term 0.011 (wct 0.011)
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+   gcd 1000000..1000123 took 17.272551
+12338357 u1000123
+== s=12338357 done in 202.6 s (124 degrees) ==
+error checking: 4 blocks and 2 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+interrupted: 0 found, 1 u; exiting
+
+
+$ ls -l rbi*
+ 18 Dec  4 14:51 rbi.results.txt

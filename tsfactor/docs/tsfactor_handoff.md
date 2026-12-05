@@ -1,11 +1,11 @@
 # tsfactor: synthesis of factor.cpp + trinomial_scan — handoff document
 
-The complete record of tsfactor, rounds 1–14 (newest at the end).  This
+The complete record of tsfactor, rounds 1–15 (newest at the end).  This
 file is the durable cross-session reference; update it every round.  Parts
 A–E are round 1's design and are kept as written; later rounds say where
 they changed things.
 
-Pipeline (as of round 14; was coarse_sieve_wide → tsfactor → factor.cpp):
+Pipeline (as of round 15; was coarse_sieve_wide → tsfactor → factor.cpp):
 
     coarse_sieve (GPU)            every factor of degree <= 55
         -> out55.survivors.txt    one s per line (~3% of the s)
@@ -2474,3 +2474,209 @@ NOT DONE / IDEAS
     measures it; if it pays, a GPU --workers could follow.
   - --pend-max is still accepted (and ignored, with a note) so that old
     command lines run; it can go in a later release.
+
+## Round 15 (GPU workers; a memory check; the watchdog; --gpu-gcd off)
+
+Written in the error-checking conversation (its round 11), from Gord's
+TESTPLAN_R10 logs (`logs/TESTPLAN_R10/`) and his round-15 message.
+
+WHAT GORD'S RUNS OF ROUND 14 SHOWED  (RTX 2070 SUPER, 6-core Zen 2, WSL2)
+  - nvcc builds; both selftests, ts_regress, ts_ckpt10, ts_lines and
+    ts_ckps all PASS on both builds.
+  - Step 3, the GPU stage without speculation: 26.5-27.0 s per survivor
+    (predicted 29-31): gcd ~17 s (--gcd-mt 4), scan 7-8 s, the table 1.4 s.
+  - Step 4: the table at k = 30000 rebuilt in 136.1 s against 146.9 s by
+    Frobenius (predicted ~140 / ~155), residue 97b488763a1f6c36 = irred's;
+    at k = 10^6 in 244.1 s (predicted ~250), residue 2f0ad6f634e15d82 =
+    irred's.
+  - Step 5, alice -> bob: import, the gcd of alice's part interval, the
+    table rebuilt at bob's m = 36, and "not copied" on a rerun all work.
+    Two things to note:
+    * A Ctrl-C during the rebuild waited for it to finish (3.5 min):
+      change 4.
+    * The second bob run copied alice's file again.  The import does that
+      only when bob has no .ckps of that name: a code review and a small
+      reproduction say "not copied".  bob's .ckps was 408 bytes, which is
+      normal: it was written at an interval boundary, so it has no A.
+      Perhaps it was deleted because it looked broken.
+  - Step 6, the 211 survivors of 0..6000 from degree 55 (-u 55):
+        one process, --gpu-gcd                        101.6 min
+        one process, --no-gpu-gcd                     102.0 min
+        two processes, --gpu-gcd                       73.7 min
+        two processes, --no-gpu-gcd                    69.7 min
+        two, kernel and FFT pinned, started 3 s apart  66.5 / 67.3 min
+    So two processes on one card do the work 1.46-1.53x faster, and the
+    GPU gcd gains nothing.  Two side effects:
+    * Each process tuned while the other was running, so m came out
+      anywhere from 26 to 64 (2079 MB of h-tables at m = 64 against 1300
+      at m = 40: Gord's "2000 MB sometimes"), and k8 was picked over k2.
+      Larger ranges only made the start-ups overlap less.
+    * The first pair run, with other programs holding VRAM, stalled at
+      ~7.5 of 8 GB: an oversubscribed card under WSL2 pages instead of
+      failing.  Gord asked whether the program could tell it is stuck.
+  - Step 7: line 231381 of ALL_RESULTS.txt (a long factor line) works as a
+    list; Ctrl-C during a gcd is acknowledged; Ctrl-C twice exits with 130.
+
+CHANGES
+  1. tsfactor_gpu --workers N: N survivors at once on one GPU, in one run.
+     Processes, as in tsfactor_cpu --workers: the same dispatch through a
+     SOCK_SEQPACKET pair, the shared counters, the parent holding the
+     prefix lock.  What is new for the GPU:
+     - The parent never touches CUDA, which is not fork-safe; since CUDA
+       12, cudaSetDevice already creates the context.  So the device is
+       chosen in the process that uses it (TsPlatform::select_device).  The
+       GPU platform's start() no longer calls cudaSetDevice.
+     - One tuning: a child process (the tuner) does what a single process
+       does at start: times the squaring kernels, sweeps the FFT (or
+       adopts a checkpoint's record), measures t_sq and t_mul, chooses m.
+       It does this once per distinct device in --device (identical GPUs
+       share a record), passes {record, kernel, m} back through a pipe and
+       exits.  So a run prints one "GPU squaring kernel" line and one
+       "tuning:" line.
+     - Each worker sets up its own device with the tuner's record and
+       kernel (TsPlatform::pin_kernel, no kernel line).  It does so under
+       the GPU turn (2.), so that its memory check (3.) sees the memory
+       the workers before it took.  Each prints "worker k: GPU memory ...".
+     - --gcd-mt automatic with N workers: ceil((cores - 1) / N), at most 4
+       (still 4 on Gord's 12 hardware threads with 2 or 3 workers).
+     - A worker that cannot set up its GPU exits with status 4; the others
+       go on, and if none can, the run stops (status 1).
+     - TsDev objects are created before the fork but initialised only in
+       the process that uses them (dev_up); the parent never calls fini.
+  2. The GPU's turns (GpuTurn, gpu_acquire/gpu_release).
+     - The lock: a robust, process-shared pthread mutex in the workers'
+       shared memory.  A worker holds it from the start of a survivor
+       (run_s) to its end, except while it waits for a gcd (wait_gcd lets
+       go and takes it back).  So a scan has the GPU to itself, and one
+       worker's gcd runs on the CPU while another scans.
+     - Why: Gord's two independent processes overlapped at random.  They
+       scanned at half speed each, and then both sat in gcds with the GPU
+       idle.
+     - A stopping worker (g_stop) stops waiting within 250 ms and carries
+       on without the turn, to write its checkpoint.  One that dies
+       holding it hands it on (EOWNERDEAD).  Correctness never depends on
+       the turns.
+     - Waiting counts as progress for the watchdog.  Each worker prints
+       "GPU turns: waited N s in all for the GPU" at the end.
+     - --no-gpu-turns turns the lock off (for comparison).
+  3. A GPU memory check (fit_m), for one process and for every worker.
+     - After the device's fixed allocations, cudaMemGetInfo gives the free
+       memory.  The need is m x 2 residues (the ping-pong h-tables), plus
+       7 residues (rebuild registers, slack), plus a 256 MB margin.
+     - If the need exceeds the free memory, m is lowered in steps of 2
+       (down to 8) with "note: m=16 instead of 32: the GPU has ... MB
+       free ...".  It is refused if m = 8 does not fit, or if --m was
+       given and does not fit.
+     - The "GPU memory" line ends in "; X of Y MB still free".
+     - The emulator's EMUL_FREE_MB hook tests it.
+  4. Ctrl-C during a table rebuild stops it at once.
+     - g_stop is checked between the blocks of the Gerbicz chain (L <= 512
+       squarings) and between the steps of the table build (both devices'
+       table_from_reg), with "[interrupt: the table rebuild for s=...
+       stops here; ...]".
+     - The scan returns INTERRUPTED with nothing written: the checkpoint
+       or list line it started from stands.
+     - In localize's fallback rebuild it is the same, with no EC event.
+       g_rb_interrupted is reset by every init_table_at.
+  5. The watchdog.
+     - ts_heartbeat() marks progress: every block, every window of the
+       rebuild, every gcd verdict, every 250 ms of waiting for the turn,
+       and every 1024 steps of the GPU's init_h_at.
+     - It is armed while a survivor is worked on (run_s).  It rests in
+       CanZass, whose time grows with the gcd's degree, and between
+       survivors, since stream mode may wait for input for ever.
+     - A thread checks every 5 s.  After --watchdog-mins (default 60; 0 =
+       off) without progress it prints "*** no progress for N minutes:
+       stopping (exit status 3; the checkpoints on disk stand) ***" and
+       calls _exit(3); the stuck thread may be inside the GPU driver.
+     - The --workers parent stops everything on status 3, as for a
+       persistent fault (its message now names both causes).
+     - Test hook: --test-stall-after-blocks N.
+  6. A slowness warning (slow_check).
+     - Each interval's scan time is set against the tuning's model, m *
+       t_sq + t_mul / m per degree, over windows of 2 minutes.
+     - More than 4x slower prints a warning, at most once an hour: is
+       something else using the device, is its memory oversubscribed, or
+       is it throttled?
+     - Within the turns a scan has the device to itself, so the ratio is
+       ~1; without them, ~2 for two workers.
+     - Test hook: --test-slow-window S.
+  7. --gpu-gcd off by default again (round 13 had turned it on).  Step 6
+     measured no gain, the GPU is the shared resource once there are
+     workers, and it costs 610 MB per process.  --gpu-gcd turns it on;
+     --no-gpu-gcd is accepted.
+  8. TSFACTOR_ARGS removed (options from the environment, for
+     mersenne_trinomial.py's configuration).  ts_regress's test of it is
+     gone.
+  9. --device N[,M...] (or repeated).  Worker k runs on the k-th device,
+     cyclically.  A list needs --workers at least as long; a missing
+     device is refused (in the tuner, status 4, then "the GPU could not be
+     set up and tuned").  Tested only with the emulator's EMUL_NDEV=2:
+     there is no multi-GPU machine here, and Gord has none either.
+ 10. The emulated build's --version says "GPU build, CUDA emulation", so
+     ts_lines.sh runs the emulator-only tests (EMUL_NDEV, EMUL_FREE_MB)
+     only there.
+ 11. Versions: tsfactor_cpu / tsfactor_gpu 1.2, TS_ROUND 15.  A round-14
+     checkpoint is resumed and tuned again, as after any change of binary.
+
+VALIDATION (sandbox: tsfactor_cpu, and tsfactor_gpu as the emulation
+build; logs in logs/round15/)
+  - --selftest, ts_regress, ts_ckpt10 (both directions), ts_lines and
+    ts_ckps (both directions): all PASS on both builds.
+  - ts_lines, new on the GPU build:
+    * --workers 3, with and without turns: results = the reference, one
+      tuning;
+    * --device refusals; EMUL_NDEV=2 --device 0,1 --workers 3;
+    * EMUL_FREE_MB=100 refused, by one process and by --workers 2 ("no
+      worker could set up its GPU");
+    * on both builds, a --workers 2 run interrupted (Ctrl-C to the process
+      group) and finished: results = a single run's, no file left.
+  - Interrupting GPU workers by hand, six runs (at 0.15-1.0 s, one core):
+    each printed "interrupted (2 workers)", wrote the checkpoints of the
+    survivors in progress, and the reruns finished them.  The final
+    results were identical to one process's, with no file left.
+  - The memory fit at full size (logs/round15/memory_fit_fullsize_gpu_emul.log;
+    emulated GPU, EMUL_FREE_MB=900, --no-tune): "note: m=16 instead of 32:
+    the GPU has 900 MB free (of 900 MB), and the h-tables take 32 MB per
+    unit of m", then "588 u70"; with 500 MB free, refused.
+  - Ctrl-C during a rebuild (logs/round15/rebuild_interrupt_cpu.log; CPU
+    build, r = 3021377, "12345 u599999"): the run stopped 0.007-0.015 s
+    after the interrupt, with the note and no checkpoint.  (Before the per-block check it took up to a window, 3 s
+    here.)
+  - The watchdog (logs/round15/watchdog.log), --watchdog-mins 0.05
+    --test-stall-after-blocks:
+    * CPU build, one process: status 3 after 5 s;
+    * GPU workers: status 3 after 10 s, and the parent stopped the other
+      worker: "stopped (2 workers) ... exit status 3 (a PERSISTENT FAULT,
+      or no progress ...)".
+  - Step 5's copy: a small reproduction (bob interrupted right after the
+    rebuild, leaving a 408-byte .ckps and a .ckpt at an interval
+    boundary; then the same command again) says "not copied: ... as far or
+    further" and resumes bob's .ckpt.
+
+NOT VERIFIED
+  - Not through nvcc.
+  - GPU workers on a real card: the speed with and without turns, the
+    --gcd-mt that suits two gcds at once, and whether cudaMemGetInfo
+    under WSL2 reports the free memory truthfully (TESTPLAN_R11 steps
+    3, 7).
+  - --device with several real GPUs.
+
+NOT DONE / IDEAS
+  - --workers 2 as tsfactor_gpu's default, if TESTPLAN_R11 step 3 bears it
+    out.
+  - Halving the GPU's h-table memory: m + 1 residues and a spare instead
+    of the 2m of the ping-pong pair, ~680 MB less per worker at m = 42.
+    Needs per-slot pointers in the Horner and EC kernels and in the
+    checkpoint transfers; worth it if 8 GB cards should run 3 workers.
+  - After its last gcd a worker waits for the turn even when it only needs
+    CanZass and the result line (no GPU).  The delay is short.  Taking the
+    turn lazily would need a hook in every device call.
+  - The schedule's G with workers.  A gcd costs its wall time, but while
+    it runs the other worker scans, so in GPU time it costs less.  A
+    smaller G (more, shorter intervals) may suit GPU-bound workers.
+    Measure before changing.
+  - The u-line after a .ckps resume at another m (Round 14, VALIDATION)
+    is a different but true degree.  It cannot arise in the CPU stage,
+    where no .ckps is written below 100000 and a .ckpt resume keeps its
+    block size.

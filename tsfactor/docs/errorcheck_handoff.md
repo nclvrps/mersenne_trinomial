@@ -1247,7 +1247,13 @@ No change to the arithmetic or the checks. The changes are lists, `-u`,
 builds, plus a full-size `--workers` interrupt-and-resume. On Gord's
 machine in R9: nvcc build, every suite PASS, `--workers` on six cores.
 
-### tsfactor round 14 — verified here (both builds, GPU under emulation)
+### tsfactor round 14 — verified on the GPU (Gord, TESTPLAN_R10)
+
+On Gord's machine in R10: nvcc build; every suite PASS on both builds
+(including ts_regress's new fault sites `rby` and `rbt`, caught with
+identical results, and ts_ckps's faults); the rebuilt tables at full size
+gave irred's residues at k = 30000 (97b488763a1f6c36) and k = 10^6
+(2f0ad6f634e15d82).  The record of what was verified here before:
 
 One new checked computation: the h-table **rebuilt from y = x^(2^k)**
 (tsfactor handoff, Round 14).  Its checks:
@@ -1294,5 +1300,10 @@ nvcc (TESTPLAN_R10).
 * ~~tsfactor_gpu round 12 on the GPU~~ (TESTPLAN_R8: above).
 * ~~tsfactor round 13 through nvcc, and --workers on six cores~~
   (TESTPLAN_R9: above).
-* **tsfactor round 14 through nvcc; the rebuilt table and its checks on
-  the GPU** (TESTPLAN_R10).
+* ~~tsfactor round 14 through nvcc; the rebuilt table and its checks on
+  the GPU~~ (TESTPLAN_R10: above).
+* **tsfactor round 15 through nvcc** (TESTPLAN_R11).  Round 15 changes no
+  check.  It adds GPU workers (separate processes, each with its own
+  device state and checks; a lock only orders their use of the GPU) and
+  a liveness watchdog.  The watchdog stops a run that makes no progress;
+  it is not an error check, and it never decides a result.

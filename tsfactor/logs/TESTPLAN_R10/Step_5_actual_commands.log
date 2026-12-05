@@ -1,0 +1,28 @@
+# After you signaled an anomaly, I scrolled backward in the terminal
+# and copy-pasted the exact commands that were actually entered for Step 5.
+
+# You are correct, I did delete bob's files before the second run.
+
+# Or rather, I think I intended to copy them,
+# in order to do an od dump of the 408-byte .ckps file,
+# but ended up just doing mv instead of cp.
+# I'm not sure anymore what my thought process was.
+# Sorry for not recording a faithful record of what was actually done.
+
+
+
+$ ./tsfactor_gpu 136279841 d1m.txt --ckpt-mins 1 --out alice -v
+
+$ ls -la alice_r136279841_s12338357.ckp*
+
+$ ./tsfactor_gpu 136279841 alice_r136279841_s12338357.ckps --m 36 \
+        --maxd 1030000 --out bob -v
+
+$ ls -la bob_r136279841_s12338357.ckp*
+
+$ mv bob_r136279841_s12338357.ckp* /tmp
+
+$ ./tsfactor_gpu 136279841 alice_r136279841_s12338357.ckps --m 36 \
+        --maxd 1500000 --out bob -v
+
+$ ./tsfactor_gpu 136279841 alice_r136279841_s12338357.ckps --m 36         --maxd 1500000 --out bob -v

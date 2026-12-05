@@ -56,11 +56,19 @@ up to degree 279:
 
 ## 3. The GPU stage
 
-    ./tsfactor_gpu 136279841 cpu.results.txt --range 0-1M --out gpu
+    ./tsfactor_gpu 136279841 cpu.results.txt --range 0-1M --workers 2 --out gpu
 
 The factor lines in `cpu.results.txt` are skipped. Each `s u279` line is
 scanned from 280 up to its factor (or to the Swan bound r/3). No `-u` is
 needed because every line carries its degree.
+
+`--workers 2` (version 1.2 on) runs two survivors at once on the one GPU.
+They take turns: one scans on the GPU while the other waits for its gcd on
+the CPU, so the GPU is not idle during gcds.  Each worker needs its own
+GPU memory (about 2.3 GB at r = 136279841); a worker that does not fit
+uses a smaller block size, or says so and stops.  Close other programs
+that hold GPU memory first: under WSL2 an overfull card does not fail, it
+crawls.
 
 To have the GPU stage follow the CPU stage while it runs, read the CPU
 results as they grow:
@@ -127,7 +135,7 @@ irred_cpu.
     --range A-B        only s in [A, B); repeatable
     --maxd D           stop each s after degree D ("s uD")
     --intervals N      stop each s after N gcds ("s uD")
-    --workers N        tsfactor_cpu: N survivors at once
+    --workers N        N survivors at once (tsfactor_gpu: sharing the GPU)
     --stdin-timeout N  stream mode: read standard input as it arrives
     --out PREFIX       PREFIX.results.txt, checkpoints PREFIX_r*_s*.ckpt
     --version, --help

@@ -1,1 +1,22 @@
-# Step 6: there are extensive comments in Step_6.log so I won't repeat them here.
+Step 6: there are extensive comments in Step_6.log so I won't repeat them here.
+
+
+Addendum:
+
+To answer your question: yes, files were removed and Step 5's log file did not accurately reflect that.
+
+The file Step_5_actual_commands.log contains the record of the actual commands as typed, as recovered by scrolling backward in the terminal window.
+
+
+As I recall, what happened was this:
+
+I let the alice run continue too long, so that it stopped at d=1020160. When I did the first bob run, I hit ^C before the exponentiation completed, and that created a 408-byte bob .ckps file. I no longer have a copy of that file, but do have an octal dump of it from od -c, and that has been included in this directory as bob_408-byte_ckps_octal_dump.txt in case it's useful.
+
+At that point, I decided to simply redo the bob run, and remove the checkpoint files by moving them to /tmp. The redo would have been the "real" first run of record, and I would have simply omitted the actual first run from the log entirely. But then I think it occurred to me that the creation of a 408-byte .ckps file might be of interest, so I did end up leaving that part in. But the mv to /tmp had already been edited out of the log by that point.
+
+Also, when I redid the bob run, I wanted to choose a higher maxd limit because the margin between 1020160 and 1030000 didn't seem large enough. Unfortunately I chose the absurdly high value of 1500000, which was too long to let it run to completion as TESTPLAN_R10.md intended.
+
+
+Anyway, I have now redone all of Step 5 with the executable from Round 11) as Step_5_redone.log, and hopefully it was carried out as intended in TESTPLAN_R10.md.
+
+Sorry for the confusion, and please let me know if anything more should be done here.

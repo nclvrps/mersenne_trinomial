@@ -31,6 +31,10 @@ Some code may have been inspired by:
 //                                            its selftest checks against TsGPU)
 //     tsfactor_cpu   g++ tsfactor_cpu.cpp   (no CUDA anywhere)
 // Round 10 split this out of tsfactor.cu; see tsfactor_handoff.md.
+// --workers N forks N processes (round 13 on the CPU, round 15 on the
+// GPU: the parent then never touches CUDA, a child tunes, and the workers
+// take turns on the device -- GpuTurn); a watchdog stops a run that makes
+// no progress (round 15).
 //
 // Include order: the GPU build includes gf2_trinomial_cuda.h and gf2_ec.h
 // (with its kernels) first; the CPU build defines GF2_EC_HOST_ONLY.
@@ -56,6 +60,7 @@ Some code may have been inspired by:
 #include <set>
 #include <string>
 #include <thread>
+#include <pthread.h>
 #include <vector>
 #include <signal.h>
 #include <cstdlib>
@@ -76,8 +81,8 @@ Some code may have been inspired by:
 
 // Version.  The fingerprint of a tuning record starts with this, so a
 // checkpoint tuned by another round is re-tuned when resumed.
-#define TS_ROUND 14
-#define TS_ROUND_STR "round 14"
+#define TS_ROUND 15
+#define TS_ROUND_STR "round 15"
 
 // ---------------------------------------------------------------------------
 // error checking: configuration, event log, statistics, fault injection
@@ -1331,11 +1336,103 @@ static void on_signal(int sig) {
     g_stop = 1;
 }
 
+// ---------------------------------------------------------------------------
+// Round 15: the progress watchdog (Gord's R10 step 6 question: can a run
+// tell that it is stuck, and stop?).  ts_heartbeat() marks progress: a
+// block, a window of the table rebuild, a gcd verdict, a wait for the
+// GPU's turn.  While a survivor is being worked on (armed), no progress
+// for --watchdog-mins minutes (default 60) prints a message and exits
+// with status 3 -- the status of a persistent fault, which also stops a
+// --workers run; the checkpoints on disk stand.  Disarmed between
+// survivors (stream mode may wait for input for ever) and in CanZass
+// (its time grows with the gcd's degree).  _exit, because the thread that
+// is stuck may be inside the GPU driver.
+static std::atomic<double> g_hb{0};
+static std::atomic<int> g_wd_armed{0};
+static double g_wd_secs = 3600;          // 0: off
+static const char *g_wd_who = "";        // "worker k: "
+static inline void ts_heartbeat() {
+    g_hb.store(trin_now_s(), std::memory_order_relaxed);
+}
+static void watchdog_arm(bool on) {
+    if (on) ts_heartbeat();
+    g_wd_armed.store(on ? 1 : 0);
+}
+static void watchdog_start() {
+    static bool started = false;
+    if (started || !(g_wd_secs > 0)) return;
+    started = true;
+    ts_heartbeat();
+    std::thread([] {
+        for (;;) {
+            struct timespec ts = {5, 0};
+            nanosleep(&ts, nullptr);
+            const double idle = trin_now_s() - g_hb.load();
+            if (g_wd_armed.load() && idle > g_wd_secs) {
+                char m[200];
+                int n = snprintf(m, sizeof m, "\n*** %sno progress for %.0f "
+                                 "%s: stopping (exit status 3; the "
+                                 "checkpoints on disk stand; "
+                                 "--watchdog-mins) ***\n", g_wd_who,
+                                 idle < 120 ? idle : idle / 60,
+                                 idle < 120 ? "seconds" : "minutes");
+                ssize_t w = write(2, m, n > 0 ? (size_t)n : 0);
+                (void)w;
+                _exit(3);
+            }
+        }
+    }).detach();
+}
+
+// ---------------------------------------------------------------------------
+// Round 15: GPU workers take turns on the device.  tsfactor_gpu --workers
+// runs N processes on one GPU; each holds the GPU's "turn" (a robust,
+// process-shared mutex in the workers' shared memory) while it scans, and
+// lets go while it waits for a gcd on the CPU -- so one worker's scan
+// runs at full speed while another's gcd runs.  Gord's R10 step 6: two
+// independent processes on one card did 211 survivors in 66-70 minutes
+// against 102 for one process; the turns stop them from both scanning
+// at half speed and then both waiting on gcds with the GPU idle.
+// Correctness never depends on it: a worker that is stopping (g_stop)
+// stops waiting and carries on without the turn, and one that dies holding
+// it hands it on (EOWNERDEAD).  --no-gpu-turns: no lock (for comparison).
+static pthread_mutex_t *g_gpu_mtx = nullptr;   // set in GPU workers
+static int g_gpu_held = 0;
+static double g_gpu_wait = 0;                  // seconds spent waiting
+static void gpu_acquire() {
+    if (!g_gpu_mtx || g_gpu_held) return;
+    const double t0 = trin_now_s();
+    for (;;) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 250000000L;
+        if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
+        int rc = pthread_mutex_timedlock(g_gpu_mtx, &ts);
+        if (rc == EOWNERDEAD) { pthread_mutex_consistent(g_gpu_mtx); rc = 0; }
+        if (rc == 0) { g_gpu_held = 1; break; }
+        if (rc != ETIMEDOUT || g_stop) break;  // go on without the turn
+        ts_heartbeat();                        // waiting is not being stuck
+    }
+    g_gpu_wait += trin_now_s() - t0;
+}
+static void gpu_release() {
+    if (!g_gpu_held) return;
+    g_gpu_held = 0;
+    pthread_mutex_unlock(g_gpu_mtx);
+}
+struct GpuTurn {                               // held for a scope
+    GpuTurn() { gpu_acquire(); }
+    ~GpuTurn() { gpu_release(); }
+};
+
 // Wait for a gcd's verdict.  It can take a minute, so an interrupt that
 // arrives meanwhile is acknowledged (the checkpoint follows the verdict).
+// A GPU worker gives up the GPU's turn while it waits (round 15).
 static GcdRes wait_gcd(GcdPool &pool, u64 id) {
     GcdRes R;
     bool said = false;
+    const bool had = g_gpu_held != 0;
+    gpu_release();
     while (!pool.wait_get_for(id, R, 250)) {
         if (g_stop && !said && !g_ec_quiet) {
             fprintf(stderr, "  [interrupt: the gcd in progress finishes "
@@ -1344,6 +1441,8 @@ static GcdRes wait_gcd(GcdPool &pool, u64 id) {
             said = true;
         }
     }
+    ts_heartbeat();
+    if (had) gpu_acquire();
     return R;
 }
 
@@ -1386,6 +1485,8 @@ struct SParams {
                                // x^(2^k); 0 = when the timings say so
     double ckpt_secs = 15 * 60.0;
     long die_after_blocks = -1;   // test hook: simulate SIGTERM
+    long stall_after_blocks = -1; // test hook (round 15): hang, for the watchdog
+    double slow_window = 120;     // slow_check's window (s); test hook
     long die_in_fine = -1;        // test hook: SIGTERM inside localize
     // error checking: after an interval at least this long, download the
     // next interval's start table BEFORE waiting on the gcd (see scan)
@@ -1511,7 +1612,11 @@ static bool resolve_gcd(const std::vector<u64> &g, u64 gdeg, u64 ka,
         return true;
     }
 #ifdef HAVE_NTL
-    return factor_min_degree_ntl(g.data(), g.size(), d, mask);
+    // CanZass: its time grows with the gcd's degree -- the watchdog rests
+    const int armed = g_wd_armed.exchange(0);
+    bool ok = factor_min_degree_ntl(g.data(), g.size(), d, mask);
+    if (armed) watchdog_arm(true);
+    return ok;
 #else
     // no-NTL fallback: least degree by squaring mod g; mask by
     // enumeration (tiny degrees only -- selftest territory)
@@ -1661,10 +1766,28 @@ static bool init_h_checked(TsDev &G, u64 k) {
 // copies disagree, the chain starts again from x.  False when the same
 // point keeps failing (a persistent fault).  Without checking: k plain
 // squarings.
+// Round 15: an interrupt (g_stop) stops the rebuild at the next window
+// (rb_stop_note), so Ctrl-C does not wait minutes for it to finish.
+static bool g_rb_interrupted = false;
+static bool rb_stop_note(const TsDev &G) {
+    if (!g_stop) return false;
+    if (!g_rb_interrupted && !g_ec_quiet)
+        fprintf(stderr, "  [interrupt: the table rebuild for s=%" PRIu64
+                " stops here; the next run starts it again from the same "
+                "checkpoint or list line]\n", G.s);
+    g_rb_interrupted = true;
+    return true;
+}
 static bool rb_compute_y(TsDev &G, u64 k) {
     G.rb_set_x(TsDev::RB_Y);
     if (!G.ec_on) {
-        G.rb_square(TsDev::RB_Y, k);
+        for (u64 done = 0; done < k; ) {       // in pieces: interruptible
+            if (rb_stop_note(G)) return false;
+            u64 n = k - done < 65536 ? k - done : 65536;
+            G.rb_square(TsDev::RB_Y, n);
+            done += n;
+            ts_heartbeat();
+        }
         G.rb_copy(TsDev::RB_V, TsDev::RB_Y);
         return true;
     }
@@ -1676,12 +1799,15 @@ static bool rb_compute_y(TsDev &G, u64 k) {
     u64 kv = 0;                                // V = x^(2^kv), verified
     int fails = 0;
     while (kv < k) {
+        if (rb_stop_note(G)) return false;
+        ts_heartbeat();
         const u64 rem = k - kv;
         u64 L = Lb, n;
         if (rem < L) { L = rem; n = 1; }
         else n = rem / L < N ? rem / L : N;
         G.rb_copy(TsDev::RB_D, TsDev::RB_V);
         for (u64 b = 0; b < n; b++) {
+            if (rb_stop_note(G)) return false;   // within a window too
             G.rb_square(TsDev::RB_Y, L);
             if (ec_inject_now(ECI_RBY)) {
                 u64 bit = ec_inject_rnd(G.r);
@@ -1735,7 +1861,9 @@ static bool rebuild_h_checked(TsDev &G, u64 k, u64 *ylow = nullptr) {
             G.rb_to_host(TsDev::RB_V, yh);
             *ylow = yh.empty() ? 0 : yh[0];
         }
-        G.table_from_reg(TsDev::RB_Y);
+        G.table_from_reg(TsDev::RB_Y);       // returns early on g_stop
+        if (rb_stop_note(G)) break;
+        ts_heartbeat();
         if (ec_inject_now(ECI_RBT)) G.inject_h(ECI_RBT);
         if (!G.ec_on) { ok = true; break; }
         if (!g_ec.init_check) { G.ec_chain_reset(); ok = true; break; }
@@ -1751,6 +1879,7 @@ static bool rebuild_h_checked(TsDev &G, u64 k, u64 *ylow = nullptr) {
 
 static bool init_table_at(TsDev &G, const SParams &P, u64 k,
                           bool *rebuilt = nullptr, u64 *ylow = nullptr) {
+    g_rb_interrupted = false;          // set by rb_stop_note (round 15)
     const bool rb = use_rebuild(P, G.m, k);
     if (rebuilt) *rebuilt = rb;
     return rb ? rebuild_h_checked(G, k, ylow) : init_h_checked(G, k);
@@ -1797,6 +1926,34 @@ static int do_block(TsDev &G, int verbose) {
     return rc;
 }
 
+// Round 15: a scan far slower than the tuning predicts usually means the
+// device is shared with something else, its memory is oversubscribed (an
+// overfull card pages under WSL2 and Windows instead of failing), or it is
+// throttled.  Warned about, at most once an hour; nothing else changes.
+// The model: m squarings and 1/m product per degree (t_sq, t_mul of the
+// tuning record), judged over 2 minutes of scanning at a time.
+static void slow_check(const SParams &P, const TsDev &G, double secs,
+                       u64 degs) {
+    static double acc_t = 0, acc_e = 0, last_warn = -1e30;
+    if (!P.tune.valid || !(P.tune.t_sq > 0) || !(P.tune.t_mul > 0) ||
+        !degs || G.m < 2)
+        return;
+    const double per = (double)G.m * P.tune.t_sq + P.tune.t_mul / (double)G.m;
+    acc_t += secs;
+    acc_e += per * (double)degs;
+    if (acc_t < P.slow_window) return;
+    const double ratio = acc_t / acc_e, now = trin_now_s();
+    if (ratio > 4 && now - last_warn > 3600) {
+        fprintf(stderr, "WARNING: s=%" PRIu64 ": the last %.0f s of scanning "
+                "ran %.1fx slower than the tuning predicts (%.4f s per "
+                "degree, expected %.4f).  Is something else using the "
+                "device, is its memory oversubscribed (paging), or is it "
+                "throttled?\n", G.s, acc_t, ratio, ratio * per, per);
+        last_warn = now;
+    }
+    acc_t = acc_e = 0;
+}
+
 // One block plus the checks that go with it; kblk is the block's first
 // degree (for the log).  The h-table chain is checked every --ecw blocks
 // and whenever `close_window` is set (end of an interval: the table is
@@ -1805,6 +1962,7 @@ static int do_block(TsDev &G, int verbose) {
 static bool run_block(TsDev &G, const SParams &P, u64 kblk,
                       bool close_window) {
     int rc = do_block(G, P.verbose);
+    ts_heartbeat();
     if (!G.ec_on) return true;
     if (rc & 1) {
         ec_event(ECC_PRODUCT, "s=%" PRIu64 " block %" PRIu64 "..%" PRIu64
@@ -1909,8 +2067,8 @@ static bool localize(TsDev &G, GcdPool &pool, const SParams &P, u64 r,
         bool rebuilt = false;
         u64 ylow = 0;
         if (!init_table_at(G, P, ka, &rebuilt, &ylow)) {
-            ec_trip = true;
-            return false;
+            if (!g_rb_interrupted) ec_trip = true;   // else: g_stop, the
+            return false;                            // caller's INTERRUPTED
         }
         G.sync();
         if (P.verbose) {
@@ -2187,7 +2345,8 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         bool rebuilt = false;
         u64 ylow = 0;
         if (!init_table_at(G, P, k, &rebuilt, &ylow)) {
-            out.kind = ScanOut::EC_RETRY;
+            out.kind = g_rb_interrupted ? ScanOut::INTERRUPTED
+                                        : ScanOut::EC_RETRY;
             out.wall = trin_now_s() - s_t0;
             return out;
         }
@@ -2466,7 +2625,12 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
             double t0 = trin_now_s();
             bool rebuilt = false;
             u64 ylow = 0;
-            if (!init_table_at(G, P, k, &rebuilt, &ylow)) goto ec_retry;
+            if (!init_table_at(G, P, k, &rebuilt, &ylow)) {
+                if (!g_rb_interrupted) goto ec_retry;
+                out.kind = ScanOut::INTERRUPTED;     // the small checkpoint
+                out.wall = trin_now_s() - s_t0;      // stays as it was
+                return out;
+            }
             G.sync();
             if (P.verbose) {
                 printf("Exponentiation took %f%s\n", trin_now_s() - t0,
@@ -2590,13 +2754,21 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
             }
             if (!run_block(G, P, k + (u64)b * G.m, b == q - 1))
                 goto ec_retry;
+            if (P.stall_after_blocks >= 0 &&
+                --((SParams &)P).stall_after_blocks < 0)
+                while (!g_stop) {                // test hook: a hang
+                    struct timespec ts = {0, 100000000L};
+                    nanosleep(&ts, nullptr);
+                }
         }
         blocks_done_hook = 0;
         G.sync();
         double iv_wall = trin_now_s() - iv_t0;
         out.degrees_scanned += (u64)(q - blk0) * G.m;
-        if (q > blk0)
+        if (q > blk0) {
             cost_note(g_cost_deg, iv_wall / (double)((q - blk0) * G.m));
+            slow_check(P, G, iv_wall, (u64)(q - blk0) * G.m);
+        }
         if (P.verbose) {
             double per = iv_wall / (double)((q - blk0) * G.m);
             printf("   squares/products took %.1f (wct %.1f), per term "
@@ -3983,6 +4155,27 @@ struct TsPlatform {
     virtual const char *version() const = 0;
     // --workers N (several survivors at once, one process each)
     virtual bool can_fork_workers() const { return false; }
+    // Round 15 (GPU workers).  The device API must not be touched before
+    // the workers are forked (CUDA is not fork-safe), so the parent tunes
+    // in a child process and every worker sets up its own device.
+    virtual bool device_after_fork() const { return false; }
+    // the devices given (--device A,B,...); empty: the default one
+    virtual std::vector<int> device_list() const { return {}; }
+    // make dev (-1: the default) this process's device, before any use
+    virtual void select_device(int dev) { (void)dev; }
+    // the squaring kernel G uses (-1: not applicable), and setting one up
+    // for G before its init (a worker takes the tuner's; quiet: no line)
+    virtual int kernel_of(TsDev &G) { (void)G; return -1; }
+    virtual void pin_kernel(TsDev &G, int k, bool quiet) {
+        (void)G; (void)k; (void)quiet;
+    }
+    // device memory: free and total bytes (false: no device memory), and
+    // what the h-tables take per unit of m
+    virtual bool mem_info(size_t &free_b, size_t &total_b) {
+        (void)free_b; (void)total_b;
+        return false;
+    }
+    virtual size_t table_bytes_per_m(TsDev &G) { (void)G; return 0; }
     // who is measuring: program, round, device -- the tuning record's key
     virtual std::string fingerprint() = 0;
     virtual bool has_gpu_gcd() const { return false; }
@@ -4016,7 +4209,8 @@ struct TsPlatform {
     // threads inside one gcd when --gcd-mt is not given: 0 = automatic
     // (the cores the scan and the gcd workers leave over, at most 4)
     virtual int default_gcd_mt() const { return 0; }
-    virtual void mem_report(TsDev &G, const SParams &P, bool gpu_gcd) = 0;
+    virtual void mem_report(TsDev &G, const SParams &P, bool gpu_gcd,
+                            const char *who = "") = 0;
 };
 
 // measure t_sq and t_mul on G (any s, r as initialised) and choose m
@@ -4144,9 +4338,15 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  tail -f) and stop after N seconds without a new\n"
         "                  line; 0 = never (a pipe still ends when its writer\n"
         "                  closes it).  Without it, input ends at EOF\n"
-        "  --workers N     tsfactor_cpu: N survivors at once, one process each\n"
-        "                  (~1.2 GB each at r = 136279841); one tuning, one\n"
-        "                  results file, one --out\n"
+        "  --workers N     N survivors at once, one process each; one tuning,\n"
+        "                  one results file, one --out.  tsfactor_cpu: ~1.2 GB\n"
+        "                  of RAM each at r = 136279841.  tsfactor_gpu (round\n"
+        "                  15): the workers share the GPU, taking turns: one\n"
+        "                  scans while the others wait for their gcds on the\n"
+        "                  CPU (~2.3 GB of GPU memory each at m=42)\n"
+        "  --no-gpu-turns  GPU workers use the GPU at the same time\n"
+        "  --watchdog-mins N   stop (exit status 3) after N minutes without\n"
+        "                  progress on a survivor (default 60; 0 = off)\n"
         "  --m M           block size 2..64 (default: from the tuning)\n"
         "  --sched opt|linear   interval schedule (default opt: the expected-\n"
         "                  cost optimum by dynamic programming, from the\n"
@@ -4636,7 +4836,10 @@ static bool append_result(FILE *rf, const std::string &line) {
 // program with its own gcd pool; they append to the same results file
 // (O_APPEND: whole lines).  The counters live in shared memory.
 struct WorkRec { u64 s, skip; };
-struct WorkShared { std::atomic<u64> found, u, prim, range; };
+struct WorkShared {
+    std::atomic<u64> found, u, prim, range;
+    pthread_mutex_t gpu;       // round 15: the GPU's turn (GPU workers)
+};
 static int g_worker = 0;                    // 1..N in a worker, else 0
 static volatile sig_atomic_t g_child_exit = 0;
 static void on_sigchld(int) { g_child_exit = 1; }
@@ -4662,32 +4865,14 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     bool gcd_mt_auto = false;
     std::vector<SRange> ranges;        // --range (empty: every s)
     double stdin_timeout = -1;         // --stdin-timeout (stream mode if >= 0)
-    int workers = 1;                   // --workers (tsfactor_cpu)
-    gpu_gcd = PL.has_gpu_gcd();        // round 13: on by default on the GPU
-    bool gpu_gcd_explicit = false;
-
-    // Extra options from the environment (TSFACTOR_ARGS="--ecg,--ect";
-    // commas or spaces separate): lets a wrapper script's configuration add
-    // options without the script itself changing.  They are parsed after
-    // the command line.
-    std::vector<std::string> argstore(argv, argv + argc);
-    if (const char *ex = getenv("TSFACTOR_ARGS")) {
-        std::string w;
-        for (const char *c = ex;; c++) {
-            if (*c && *c != ',' && !isspace((unsigned char)*c)) {
-                w.push_back(*c);
-                continue;
-            }
-            if (!w.empty()) { argstore.push_back(w); w.clear(); }
-            if (!*c) break;
-        }
-        if ((int)argstore.size() > argc)
-            fprintf(stderr, "TSFACTOR_ARGS adds: %s\n", ex);
-    }
-    std::vector<char *> argvx;
-    for (auto &t : argstore) argvx.push_back(&t[0]);
-    argc = (int)argvx.size();
-    argv = argvx.data();
+    int workers = 1;                   // --workers
+    bool gpu_turns = true;             // --no-gpu-turns (GPU workers)
+    // --gpu-gcd: off by default again since round 15 (round 13 had it on).
+    // Gord's R10 step 6: the same wall time without it on one process, and
+    // no worse with two processes sharing the card, for 610 MB less.
+    gpu_gcd = false;
+    // (round 15: TSFACTOR_ARGS, the options from the environment for
+    // mersenne_trinomial.py's configuration, is gone with that script)
 
     std::vector<std::string> pos;
     for (int i = 1; i < argc; i++) {
@@ -4720,6 +4905,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         else if (a == "--stdin-timeout")
             stdin_timeout = atof(need("--stdin-timeout"));
         else if (a == "--workers") workers = atoi(need("--workers"));
+        else if (a == "--no-gpu-turns") gpu_turns = false;
+        else if (a == "--watchdog-mins")
+            g_wd_secs = 60.0 * atof(need("--watchdog-mins"));
         else if (a == "--no-gpu-gcd") gpu_gcd = false;
         else if (a == "--maxd") P.maxd = strtoull(need("--maxd"), 0, 10);
         else if (a == "--m") want_m = atoi(need("--m"));
@@ -4738,7 +4926,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             allow_no_ntl = true;
 #endif
         }
-        else if (a == "--gpu-gcd") gpu_gcd = gpu_gcd_explicit = true;
+        else if (a == "--gpu-gcd") gpu_gcd = true;
         else if (a == "--selftest-reps")
             selftest_reps = atoi(need("--selftest-reps"));
         else if (a == "--sched") {
@@ -4778,6 +4966,10 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             P.rebuild_from = strtoull(need("--rebuild-from"), 0, 10);
         else if (a == "--die-after-blocks")
             P.die_after_blocks = atol(need("--die-after-blocks"));
+        else if (a == "--test-stall-after-blocks")       // round 15 hooks
+            P.stall_after_blocks = atol(need("--test-stall-after-blocks"));
+        else if (a == "--test-slow-window")
+            P.slow_window = atof(need("--test-slow-window"));
         else if (a == "--no-ec") g_ec.on = false;
         else if (a == "--ecw") {
             g_ec.window = atol(need("--ecw"));
@@ -4834,9 +5026,17 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         exit(1);
     }
     if (workers > 1 && !PL.can_fork_workers()) {
-        fprintf(stderr, "--workers is for tsfactor_cpu (one GPU is one "
-                "process: run one %s per GPU, with --device and --range)\n",
-                PL.prog());
+        fprintf(stderr, "--workers is not available in %s\n", PL.prog());
+        exit(1);
+    }
+    // round 15: GPU workers -- no device call in this process before the
+    // fork; workers spread over the devices given, in turn
+    const bool fork_dev = workers > 1 && PL.device_after_fork();
+    const std::vector<int> devs = PL.device_list();
+    if (devs.size() > 1 && (size_t)workers < devs.size()) {
+        fprintf(stderr, "--device lists %zu devices: that needs --workers "
+                "%zu or more (worker k runs on device k, in turn)\n",
+                devs.size(), devs.size());
         exit(1);
     }
     if (P.max_iv < 0) { fprintf(stderr, "need --intervals >= 1\n"); exit(1); }
@@ -4845,6 +5045,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     // the threads inside each gcd instead (--gcd-mt, below).
     if (gcd_threads <= 0) gcd_threads = g_ec.gcd_dup ? 2 : 1;
     PL.start();
+    if (!fork_dev) PL.select_device(devs.empty() ? -1 : devs[0]);
 
 #ifdef HAVE_NTL
     if (gcd_mt > 1 && !hyb_threads_ok()) {
@@ -4865,6 +5066,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         // stays on one thread unless told otherwise.
         unsigned hc = std::thread::hardware_concurrency();
         int per = hc > 1 ? (int)((hc - 1) / (unsigned)gcd_threads) : 1;
+        if (workers > 1)       // GPU workers' gcds overlap only in part
+            per = hc > 1 ? (int)((hc - 1 + workers - 1) / (unsigned)workers)
+                         : 1;
         gcd_mt = (do_selftest || !hyb_threads_ok()) ? 1
                  : per < 1 ? 1 : per > 4 ? 4 : per;
     }
@@ -4916,8 +5120,6 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         exit(1);
     }
 #ifdef HAVE_NTL
-    // the default GPU gcd yields to an explicit choice of another gcd
-    if (gpu_gcd && !gpu_gcd_explicit && (gcd_ntl || ecg_xgcd)) gpu_gcd = false;
     if (gpu_gcd) g_use_hybrid = true;    // reflected in the banner
     if ((gcd_ntl && (ecg_explicit || gpu_gcd)) || (ecg_xgcd && gpu_gcd)) {
         fprintf(stderr, "ERROR: --gcd-ntl contradicts --ecg / --ecg-xgcd / "
@@ -5375,61 +5577,192 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         }
     };
 
+    // the device object; nothing touches the device before its init (a
+    // GPU workers' parent never inits it: CUDA is not fork-safe)
     std::unique_ptr<TsDev> Gp(PL.make_dev());
     TsDev &G = *Gp;
-    G.init(r);
-    if (gpu_gcd) PL.gcd_hook_init(G, gcd_min_bits_opt);
+    bool dev_up = false;                     // G.init done in this process
 
-    // tuning: adopt, pin, default, or measure
+    // tuning: adopt, pin, default, or measure (on device D)
+    auto tune_dev = [&](TsDev &D) -> TsTune {
+        TsTune T;
+        memset(&T, 0, sizeof T);
+        const std::string fp = PL.fingerprint();
+        {
+            double tt0 = trin_now_s();
+            if (PL.pinned(T)) {
+                PL.apply(T);
+                if (!want_m) {
+                    ts_measure_m(PL, D, T);
+                    PL.apply(T);
+                } else {
+                    T.m = (u64)want_m;
+                }
+                fprintf(stderr, "tuning: pinned on the command line: %s\n",
+                        PL.describe(T).c_str());
+            } else if (!retune && ck_tune_s && ck_tune.valid &&
+                       fp == ck_tune.fp && ck_tune.m >= 2 && ck_tune.m <= 64) {
+                T = ck_tune;
+                PL.apply(T);
+                fprintf(stderr, "tuning: from the checkpoint of s=%" PRIu64
+                        " (made by this binary on this device): %s\n",
+                        ck_tune_s, PL.describe(T).c_str());
+            } else if (no_tune) {
+                PL.defaults(T);
+                PL.apply(T);
+                if (!want_m) ts_measure_m(PL, D, T);
+                else T.m = (u64)want_m;
+                fprintf(stderr, "tuning: compiled-in defaults (--no-tune): %s\n",
+                        PL.describe(T).c_str());
+            } else {
+                if (ck_tune_s && !retune)
+                    fprintf(stderr, "tuning: the checkpoint of s=%" PRIu64
+                            " was tuned by \"%s\"; this is \"%s\": tuning "
+                            "again\n", ck_tune_s, ck_tune.fp, fp.c_str());
+                else if (retune)
+                    fprintf(stderr, "tuning: --retune\n");
+                PL.tune(D, T, P.verbose);
+                if (want_m) T.m = (u64)want_m;
+                fprintf(stderr, "tuning: %s (%.1f s)\n", PL.describe(T).c_str(),
+                        trin_now_s() - tt0);
+            }
+            snprintf(T.fp, sizeof T.fp, "%s", fp.c_str());
+            T.valid = 1;
+        }
+        return T;
+    };
+
+    // GPU memory (round 15): the h-tables must fit in what the device has
+    // free, with room for the rebuild registers and a margin -- under WSL2
+    // and Windows an oversubscribed card does not fail, it pages, and runs
+    // many times slower (Gord's first two-process run in R10 step 6).  So
+    // a smaller m (and a note), or a clear stop.  An explicit --m is kept
+    // if it fits and refused if not.
+    auto fit_m = [&](TsDev &D, int mm, const char *who) -> int {
+        size_t fr = 0, tot = 0;
+        const size_t per = PL.table_bytes_per_m(D);
+        if (!per || !PL.mem_info(fr, tot)) return mm;
+        const size_t reserve = (size_t)(TsDev::RB_NREG + 2) * D.nw * 8 +
+                               ((size_t)256 << 20);
+        auto need = [&](int k) { return (size_t)k * per + reserve; };
+        if (need(mm) <= fr) return mm;
+        const double MB = 1.0 / (1 << 20);
+        int k = mm;
+        while (k > 8 && need(k) > fr) k -= 2;
+        if (need(k) > fr || want_m) {
+            fprintf(stderr, "%sERROR: not enough GPU memory: %.0f MB free of "
+                    "%.0f MB, and m=%d needs %.0f MB (the h-tables take %.0f MB "
+                    "per unit of m%s).  Close other programs that use the GPU, "
+                    "or run fewer --workers%s.\n", who, fr * MB, tot * MB,
+                    want_m ? mm : k, need(want_m ? mm : k) * MB, per * MB,
+                    want_m ? "" : "; m=8 is the least", want_m ? ", or a "
+                    "smaller --m" : "");
+            return -1;
+        }
+        fprintf(stderr, "%snote: m=%d instead of %d: the GPU has %.0f MB free "
+                "(of %.0f MB), and the h-tables take %.0f MB per unit of m\n",
+                who, k, mm, fr * MB, tot * MB, per * MB);
+        return k;
+    };
+
+    // Round 15: GPU workers.  The parent tunes in a child process, one
+    // pass per distinct device in --device (identical GPUs share one), and
+    // passes the records to the workers; each worker then sets up its own
+    // device with that record and the tuner's squaring kernel, one worker
+    // at a time (so each memory check sees the others).
+    struct DevTune {
+        int dev, kernel, m, ok;
+        TsTune T;
+    };
+    std::vector<DevTune> dtune;
     TsTune T;
     memset(&T, 0, sizeof T);
-    const std::string fp = PL.fingerprint();
-    {
-        double tt0 = trin_now_s();
-        if (PL.pinned(T)) {
-            PL.apply(T);
-            if (!want_m) {
-                ts_measure_m(PL, G, T);
-                PL.apply(T);
-            } else {
-                T.m = (u64)want_m;
+    int m = 0;
+    if (!fork_dev) {
+        G.init(r);
+        dev_up = true;
+        if (gpu_gcd) PL.gcd_hook_init(G, gcd_min_bits_opt);
+        T = tune_dev(G);
+        m = want_m ? want_m : (int)T.m;
+        if (m < 2 || m > 64) { fprintf(stderr, "need 2 <= m <= 64\n"); exit(1); }
+        m = fit_m(G, m, "");
+        if (m < 0) exit(1);
+        G.set_m(m);
+        P.tune = T;
+        PL.mem_report(G, P, gpu_gcd);
+    } else {
+        std::vector<int> ul = devs.empty() ? std::vector<int>{-1} : devs;
+        std::sort(ul.begin(), ul.end());
+        ul.erase(std::unique(ul.begin(), ul.end()), ul.end());
+        int pp[2];
+        if (pipe(pp) != 0) { perror("pipe"); exit(1); }
+        fflush(nullptr);
+        pid_t tp = fork();
+        if (tp < 0) { perror("fork"); exit(1); }
+        if (tp == 0) {                         // the tuner
+            g_worker_unlock_guard = 1;         // the lock file is the parent's
+            close(pp[0]);
+            std::vector<DevTune> out;
+            std::vector<std::string> fps;
+            for (int dv : ul) {
+                PL.select_device(dv);
+                const std::string f = PL.fingerprint();
+                DevTune d;
+                memset(&d, 0, sizeof d);
+                d.dev = dv;
+                size_t same = 0;
+                while (same < fps.size() && fps[same] != f) same++;
+                if (same < fps.size()) {       // an identical GPU: its record
+                    d = out[same];
+                    d.dev = dv;
+                } else {
+                    if (ul.size() > 1)
+                        fprintf(stderr, "tuning device %d:\n", dv);
+                    std::unique_ptr<TsDev> D(PL.make_dev());
+                    D->init(r);
+                    d.T = tune_dev(*D);
+                    d.m = want_m ? want_m : (int)d.T.m;
+                    d.kernel = PL.kernel_of(*D);
+                    d.ok = 1;
+                    D->fini();
+                }
+                out.push_back(d);
+                fps.push_back(f);
             }
-            fprintf(stderr, "tuning: pinned on the command line: %s\n",
-                    PL.describe(T).c_str());
-        } else if (!retune && ck_tune_s && ck_tune.valid &&
-                   fp == ck_tune.fp && ck_tune.m >= 2 && ck_tune.m <= 64) {
-            T = ck_tune;
-            PL.apply(T);
-            fprintf(stderr, "tuning: from the checkpoint of s=%" PRIu64
-                    " (made by this binary on this device): %s\n",
-                    ck_tune_s, PL.describe(T).c_str());
-        } else if (no_tune) {
-            PL.defaults(T);
-            PL.apply(T);
-            if (!want_m) ts_measure_m(PL, G, T);
-            else T.m = (u64)want_m;
-            fprintf(stderr, "tuning: compiled-in defaults (--no-tune): %s\n",
-                    PL.describe(T).c_str());
-        } else {
-            if (ck_tune_s && !retune)
-                fprintf(stderr, "tuning: the checkpoint of s=%" PRIu64
-                        " was tuned by \"%s\"; this is \"%s\": tuning "
-                        "again\n", ck_tune_s, ck_tune.fp, fp.c_str());
-            else if (retune)
-                fprintf(stderr, "tuning: --retune\n");
-            PL.tune(G, T, P.verbose);
-            if (want_m) T.m = (u64)want_m;
-            fprintf(stderr, "tuning: %s (%.1f s)\n", PL.describe(T).c_str(),
-                    trin_now_s() - tt0);
+            size_t nb = out.size() * sizeof(DevTune);
+            const char *b = (const char *)out.data();
+            while (nb > 0) {
+                ssize_t w = write(pp[1], b, nb);
+                if (w <= 0) _exit(1);
+                b += w;
+                nb -= (size_t)w;
+            }
+            fflush(nullptr);
+            _exit(0);
         }
-        snprintf(T.fp, sizeof T.fp, "%s", fp.c_str());
-        T.valid = 1;
+        close(pp[1]);
+        dtune.resize(ul.size());
+        size_t got = 0, want = dtune.size() * sizeof(DevTune);
+        char *b = (char *)dtune.data();
+        while (got < want) {
+            ssize_t n = read(pp[0], b + got, want - got);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            got += (size_t)n;
+        }
+        close(pp[0]);
+        int st = 0;
+        while (waitpid(tp, &st, 0) < 0 && errno == EINTR) {}
+        if (got != want || !WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+            fprintf(stderr, "ERROR: the GPU could not be set up and tuned "
+                    "(see above)\n");
+            exit(1);
+        }
+        T = dtune[0].T;
+        m = dtune[0].m;
+        if (m < 2 || m > 64) { fprintf(stderr, "need 2 <= m <= 64\n"); exit(1); }
+        P.tune = T;
     }
-    int m = want_m ? want_m : (int)T.m;
-    if (m < 2 || m > 64) { fprintf(stderr, "need 2 <= m <= 64\n"); exit(1); }
-    G.set_m(m);
-    P.tune = T;
-    PL.mem_report(G, P, gpu_gcd);
     if (P.q0 <= 0) P.q0 = (long)((600 + m - 1) / m);
     if (P.sched_opt) {
         if (P.sched_G)
@@ -5473,6 +5806,17 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             exit(1);
         }
         new (WS) WorkShared();
+        if (fork_dev && gpu_turns) {
+            pthread_mutexattr_t ma;
+            pthread_mutexattr_init(&ma);
+            pthread_mutexattr_setpshared(&ma, PTHREAD_PROCESS_SHARED);
+            pthread_mutexattr_setrobust(&ma, PTHREAD_MUTEX_ROBUST);
+            if (pthread_mutex_init(&WS->gpu, &ma) != 0) {
+                fprintf(stderr, "--workers: cannot set up the GPU turns\n");
+                exit(1);
+            }
+            pthread_mutexattr_destroy(&ma);
+        }
         struct sigaction sc;
         memset(&sc, 0, sizeof sc);
         sc.sa_handler = on_sigchld;
@@ -5501,9 +5845,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         if (!g_worker) {
             // the parent: hand out survivors until the work runs out
             close(sp[1]);
-            G.fini();                      // the workers have their copies
+            if (dev_up) G.fini();          // the workers have their copies
             bool fatal = false, stopped = false;
-            int alive = workers;
+            int alive = workers, nsetup_fail = 0;
             bool iofail = false;
             auto reap = [&](bool block) {
                 int st;
@@ -5514,6 +5858,13 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                     if (WIFEXITED(st) && WEXITSTATUS(st) == 3) fatal = true;
                     else if (WIFEXITED(st) && WEXITSTATUS(st) == 1)
                         fatal = iofail = true;     // cannot write results
+                    else if (WIFEXITED(st) && WEXITSTATUS(st) == 4) {
+                        nsetup_fail++;
+                        if (alive > 0)
+                            fprintf(stderr, "a worker could not set up its "
+                                    "GPU (see above); %d worker(s) go on\n",
+                                    alive);
+                    }
                     else if (!WIFEXITED(st) || WEXITSTATUS(st) != 0)
                         fprintf(stderr, "worker process %d ended abnormally "
                                 "(status %d)\n", (int)pid, st);
@@ -5540,6 +5891,12 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                 reap(true);
                 if (alive > 0 && errno == ECHILD) break;
             }
+            if (nsetup_fail == workers) {
+                fprintf(stderr, "ERROR: no worker could set up its GPU (see "
+                        "above)\n");
+                unlock_prefix();
+                return 1;
+            }
             fprintf(stderr, "%s (%d workers): %" PRIu64 " found, %" PRIu64
                     " u%s\n", fatal ? "stopped" : g_stop ? "interrupted"
                     : "done", workers, WS->found.load(), WS->u.load(),
@@ -5550,8 +5907,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                 fprintf(stderr, "*** a worker could not write its results "
                         "(see its message above) ***\n");
             else if (fatal)
-                fprintf(stderr, "*** a worker stopped on a PERSISTENT FAULT "
-                        "(exit status 3): see its message above and %s ***\n",
+                fprintf(stderr, "*** a worker stopped with exit status 3 (a "
+                        "PERSISTENT FAULT, or no progress for --watchdog-mins):"
+                        " see its message above and %s ***\n",
                         g_ec.log_path.c_str());
             if (!kept_note.empty()) fprintf(stderr, "NOTE: %s\n", kept_note.c_str());
             if (!done_note.empty()) fprintf(stderr, "NOTE: %s\n", done_note.c_str());
@@ -5559,6 +5917,34 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             return iofail ? 1 : fatal ? 3 : 0;
         }
     }
+
+    // Round 15: a GPU worker sets up its own device now -- the tuner's
+    // record and squaring kernel, its share of --device, and one worker at
+    // a time (the GPU's turn), so each memory check sees the others' use.
+    if (fork_dev && g_worker) {
+        if (gpu_turns) g_gpu_mtx = &WS->gpu;
+        const int dv = devs.empty() ? -1
+                                    : devs[(size_t)(g_worker - 1) % devs.size()];
+        size_t di = 0;
+        while (di + 1 < dtune.size() && dtune[di].dev != dv) di++;
+        const DevTune &dt = dtune[di];
+        {
+            GpuTurn turn;
+            PL.select_device(dv);
+            PL.pin_kernel(G, dt.kernel, true);
+            G.init(r);
+            dev_up = true;
+            if (gpu_gcd) PL.gcd_hook_init(G, gcd_min_bits_opt);
+            PL.apply(dt.T);
+            m = fit_m(G, dt.m, wtag.c_str());
+            if (m < 0) { fflush(nullptr); _exit(4); }
+            G.set_m(m);
+            P.tune = dt.T;
+            PL.mem_report(G, P, gpu_gcd, wtag.c_str());
+        }
+    }
+    g_wd_who = wtag.c_str();             // (wtag lives to the end)
+    watchdog_start();
 
     FILE *rf = fopen(res_path.c_str(), "a");
     if (!rf) { fprintf(stderr, "cannot append %s\n", res_path.c_str());
@@ -5575,6 +5961,12 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     u64 last_mb_k0 = 0;
     // one survivor: 0 = on record, 1 = interrupted, 2 = persistent fault
     auto run_s = [&](u64 sv, u64 sk) -> int {
+        // round 15: watched while it runs; a GPU worker holds the GPU's turn
+        // except while it waits for a gcd (wait_gcd)
+        watchdog_arm(true);
+        struct Disarm { ~Disarm() { watchdog_arm(false); } };
+        GpuTurn turn;
+        Disarm disarm;
         if (P.verbose) printf("== s=%" PRIu64 " ==\n", sv);
         SParams Ps = P;
         Ps.skip = sk;
@@ -5715,6 +6107,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     }
 
     fclose(rf);
+    if (g_gpu_mtx)                       // round 15: GPU workers' turns
+        fprintf(stderr, "%sGPU turns: waited %.0f s in all for the GPU\n",
+                wtag.c_str(), g_gpu_wait);
     if (g_ec.on) {
         u64 nd = g_ecs.total();
         fprintf(stderr, "%serror checking: %" PRIu64 " blocks and %" PRIu64

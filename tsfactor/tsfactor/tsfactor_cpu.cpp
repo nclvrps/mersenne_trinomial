@@ -39,7 +39,9 @@ Some code may have been inspired by:
 // 1.1 (round 14, 2026-12-01): small checkpoints (.ckps), h-tables rebuilt
 // from x^(2^k), checkpoint files as lists, no --pend-max (no speculation),
 // lines of any length.
-#define TSFACTOR_CPU_VERSION "1.1"
+// 1.2 (round 15): the watchdog, an interruptible table rebuild,
+// TSFACTOR_ARGS gone (the same driver as tsfactor_gpu 1.2).
+#define TSFACTOR_CPU_VERSION "1.2"
 #include "ts_cpu.h"
 
 static int g_cpu_threads = 1;
@@ -241,16 +243,17 @@ struct CpuPlatform : TsPlatform {
     }
     u64 default_G0() const override { return 300; }
     int default_gcd_mt() const override { return 1; }
-    void mem_report(TsDev &Gd, const SParams &P, bool gpu_gcd) override {
+    void mem_report(TsDev &Gd, const SParams &P, bool gpu_gcd,
+                    const char *who) override {
         (void)gpu_gcd;
         TsCPU &G = static_cast<TsCPU &>(Gd);
         double mb = 1.0 / (1024 * 1024);
         double tab = (double)(G.m + G.nspare_alloc) * G.stride * 8 * mb;
         double scr = 14.0 * G.stride * 8 * mb;
         double snap = (double)G.m * G.nw * 8 * mb;
-        fprintf(stderr, "memory: h-table %.0f MB, scratch %.0f MB, copies "
-                "of the h-table %.0f MB each (up to 3 at a time%s)\n", tab,
-                scr, snap, P.hsnap_mb > 0 ? "" : "; --hsnap-mb 0: 2");
+        fprintf(stderr, "%smemory: h-table %.0f MB, scratch %.0f MB, copies "
+                "of the h-table %.0f MB each (up to 3 at a time%s)\n", who,
+                tab, scr, snap, P.hsnap_mb > 0 ? "" : "; --hsnap-mb 0: 2");
     }
 };
 

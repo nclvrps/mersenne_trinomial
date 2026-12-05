@@ -3,8 +3,9 @@
 #   "s uD" result lines (the degree a give-up reached); lists whose lines
 #   say what is known (s, s u, s uD, result lines); -u D for the lines
 #   without a degree; several lists; --range; --intervals; stream mode
-#   (--stdin-timeout); --workers (CPU build); lines of any length (round
-#   14).  See parse_sline and ts_main in ts_core.h.
+#   (--stdin-timeout); --workers (round 15: on the GPU build too, with
+#   its turns, --device lists and the memory check); lines of any length
+#   (round 14).  See parse_sline and ts_main in ts_core.h.
 #
 #   ./ts_lines.sh TSFACTOR        (tsfactor_cpu or tsfactor_gpu)
 #
@@ -143,21 +144,64 @@ wait
 cmp -s <(sort -n $W/gr.results.txt) $W/ref.sorted || bad "stream (growing file): $(wc -l < $W/gr.results.txt) results"
 note "stream mode, a file that grows after 3 s: all results"
 
-# --workers (CPU build): the same results, one results file
-if "$T" --version | grep -q "CPU build"; then
-  "$T" $C $S -u 5 --workers 3 --out $W/wk > /dev/null 2> $W/wk.err; rc=$?
-  cmp -s <(sort -n $W/wk.results.txt) $W/ref.sorted && [ $rc = 0 ] \
-    && grep -q "done (3 workers)" $W/wk.err || bad "--workers 3: rc=$rc, $(tail -1 $W/wk.err)"
-  "$T" $C $S -u 5 --workers 3 --out $W/wk > /dev/null 2> $W/wk2.err
-  grep -q "done: nothing to do" $W/wk2.err || bad "--workers rerun: $(tail -1 $W/wk2.err)"
-  ( head -50 $S; sleep 3; tail -n +51 $S ) |
-    "$T" $C - -u 5 --workers 2 --stdin-timeout 30 --out $W/wks > /dev/null 2> $W/wks.err
-  cmp -s <(sort -n $W/wks.results.txt) $W/ref.sorted || bad "--workers 2 + stream: results differ"
-  note "--workers 3: results == reference, one results file, the rerun has nothing to do; --workers 2 in stream mode too"
+# --workers: the same results, one results file (round 15: the GPU build
+# too -- its workers take turns on the GPU; --no-gpu-turns; --device lists;
+# the GPU memory check; an interrupted run resumed)
+"$T" $C $S -u 5 --workers 3 --out $W/wk > /dev/null 2> $W/wk.err; rc=$?
+cmp -s <(sort -n $W/wk.results.txt) $W/ref.sorted && [ $rc = 0 ] \
+  && grep -q "done (3 workers)" $W/wk.err || bad "--workers 3: rc=$rc, $(tail -1 $W/wk.err)"
+"$T" $C $S -u 5 --workers 3 --out $W/wk > /dev/null 2> $W/wk2.err
+grep -q "done: nothing to do" $W/wk2.err || bad "--workers rerun: $(tail -1 $W/wk2.err)"
+( head -50 $S; sleep 3; tail -n +51 $S ) |
+  "$T" $C - -u 5 --workers 2 --stdin-timeout 30 --out $W/wks > /dev/null 2> $W/wks.err
+cmp -s <(sort -n $W/wks.results.txt) $W/ref.sorted || bad "--workers 2 + stream: results differ"
+note "--workers 3: results == reference, one results file, the rerun has nothing to do; --workers 2 in stream mode too"
+if "$T" --version | grep -q "GPU build"; then
+  # the turns: each worker reports its waits; without them, none
+  grep -q "worker 1: GPU turns: waited" $W/wk.err || bad "--workers 3: no GPU turns line"
+  "$T" $C $S -u 5 --workers 3 --no-gpu-turns --out $W/wn > /dev/null 2> $W/wn.err; rc=$?
+  cmp -s <(sort -n $W/wn.results.txt) $W/ref.sorted && [ $rc = 0 ] &&
+    ! grep -q "GPU turns" $W/wn.err || bad "--workers 3 --no-gpu-turns: rc=$rc"
+  # one tuning, in a child; the workers' kernel is the tuner's (no lines)
+  [ "$(grep -c '^GPU squaring kernel' $W/wk.err)" = 1 ] &&
+    [ "$(grep -c '^tuning:' $W/wk.err)" = 1 ] || bad "--workers 3: not one tuning"
+  note "GPU --workers: one tuning; turns on the GPU (and --no-gpu-turns): results == reference"
+  "$T" $C $S -u 5 --device 0,1 --out $W/wd1 > /dev/null 2> $W/wd1.err; rc=$?
+  [ $rc = 1 ] && grep -q "needs --workers 2" $W/wd1.err || bad "--device 0,1 without --workers: rc=$rc"
+  "$T" $C $S -u 5 --workers 2 --device 63 --out $W/wd2 > /dev/null 2> $W/wd2.err; rc=$?
+  [ $rc = 1 ] && grep -q "could not be set up" $W/wd2.err || bad "--device 63: rc=$rc"
+  note "--device: a list longer than --workers, and a missing device, refused"
+fi
+if "$T" --version | grep -q "CUDA emulation"; then
+  # the emulator's test hooks: two pretend devices, little free memory
+  EMUL_NDEV=2 "$T" $C $S -u 5 --workers 3 --device 0,1 --out $W/wd > /dev/null 2> $W/wd.err; rc=$?
+  cmp -s <(sort -n $W/wd.results.txt) $W/ref.sorted && [ $rc = 0 ] || bad "--device 0,1: rc=$rc"
+  note "--device 0,1 (emulation, EMUL_NDEV=2): results == reference"
+  # not enough GPU memory: refused, by one process and by every worker
+  EMUL_FREE_MB=100 "$T" $C $S -u 5 --out $W/wm1 > /dev/null 2> $W/wm1.err; rc=$?
+  [ $rc = 1 ] && grep -q "not enough GPU memory" $W/wm1.err || bad "memory check (one process): rc=$rc"
+  EMUL_FREE_MB=100 "$T" $C $S -u 5 --workers 2 --out $W/wm2 > /dev/null 2> $W/wm2.err; rc=$?
+  [ $rc = 1 ] && grep -q "no worker could set up its GPU" $W/wm2.err || bad "memory check (workers): rc=$rc"
+  note "not enough GPU memory (EMUL_FREE_MB=100): refused, by one process and by --workers"
+fi
+# an interrupted --workers run (Ctrl-C to the process group), then the rest
+R2=9689; S2=surv$R2.txt
+C2="$R2 $S2 -u 5 --maxd 2500 --m 6 --ckpt-mins 0.001 --ckps-threshold 0 --sched linear --q0 3 --gcd-threads 2"
+t0=$(date +%s.%N)
+"$T" $C2 --out $W/ir_ref > /dev/null 2> $W/ir_ref.err
+dly=$(echo "t = ($(date +%s.%N) - $t0) / 3; if (t < 0.05) t = 0.05; t" | bc -l)
+set -m
+"$T" $C2 --workers 2 --out $W/ir > /dev/null 2> $W/ir1.err & P=$!
+sleep $dly; kill -INT -$P 2>/dev/null; wait $P; rc=$?
+set +m
+nck=$(ls $W/ir_r${R2}_s* 2>/dev/null | wc -l)
+"$T" $C2 --workers 2 --out $W/ir > /dev/null 2> $W/ir2.err
+cmp -s <(sort -n $W/ir.results.txt) <(sort -n $W/ir_ref.results.txt) && [ $rc = 0 ] &&
+  [ -z "$(ls $W/ir_r${R2}_s* 2>/dev/null)" ] || bad "interrupted --workers: rc=$rc, results differ or files left"
+if grep -q "^interrupted (2 workers)" $W/ir1.err; then
+  note "--workers 2 interrupted ($nck checkpoint files), then finished: results == reference, no file left"
 else
-  "$T" $C $S -u 5 --workers 2 --out $W/wk > /dev/null 2> $W/wk.err; rc=$?
-  [ $rc = 1 ] && grep -q 'for tsfactor_cpu' $W/wk.err || bad "GPU build accepted --workers"
-  note "--workers: refused by the GPU build, as intended"
+  note "--workers 2: finished before the interrupt (a fast machine): results == reference"
 fi
 
 # bad lines are refused
