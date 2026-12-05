@@ -16,7 +16,7 @@
 # one thread, and gcdstress is what exercises the threads).  Every
 # configuration must give
 # the SAME results file as the reference and log zero detections.  Then:
-# options from the environment, eleven injected faults that must be caught
+# eleven injected faults that must be caught
 # and recovered from with the same results, a persistent fault that must
 # stop the program with status 3, and interrupt-and-resume.
 #
@@ -35,9 +35,11 @@ fail=0
 note() { echo "$*"; }
 bad()  { echo "  *** FAIL: $*"; fail=$((fail + 1)); }
 
+# Round 16: --workers 1 throughout -- on a real GPU tsfactor_gpu would
+# otherwise choose several workers itself, and these tests are of one process
 run() {   # run NAME args...   -> $W/NAME.results.txt, .out, .err
     local name=$1; shift
-    "$T" "$@" --out "$W/$name" > "$W/$name.out" 2> "$W/$name.err"
+    "$T" "$@" --workers 1 --out "$W/$name" > "$W/$name.out" 2> "$W/$name.err"
 }
 detections() {   # detections reported in NAME.err ("" when EC is off)
     sed -n 's/^error checking: .* verified; \([0-9]*\) detection.*/\1/p' \
@@ -47,9 +49,9 @@ detections() {   # detections reported in NAME.err ("" when EC is off)
 for R in 3217 4423 9689; do
     S=surv$R.txt
     [ -f "$S" ] || { echo "missing $S"; exit 2; }
-    C="$R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2"
+    C="$R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2 --workers 1"
     if [ -n "$ORIG" ]; then
-        "$ORIG" $C --out "$W/ref_$R" > "$W/ref_$R.out" 2> "$W/ref_$R.err"
+        "$ORIG" ${C/ --workers 1/} --out "$W/ref_$R" > "$W/ref_$R.out" 2> "$W/ref_$R.err"
     else
         run ref_$R $C --no-ec
     fi
@@ -93,7 +95,7 @@ done
 
 # ---- injected faults: detected, recovered, same results
 R=4423; S=surv$R.txt
-C="$R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2"
+C="$R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2 --workers 1"
 caught() {   # detections + transfer re-reads + in-place repairs in NAME.err
     sed -n 's/^error checking: .* verified; \([0-9]*\) detection(s), [0-9]* restart(s), \([0-9]*\) in-place repair(s), \([0-9]*\) transfer re-read(s).*/\1 \2 \3/p' \
         "$W/$1.err" | awk '{print $1 + $2 + $3}'
@@ -137,7 +139,7 @@ note "  the same kind of flip with --no-ec (4 runs): $wrong gave wrong results, 
 
 # ---- a persistent fault must stop with status 3 and no bogus result
 "$T" $R $S --skip 5 --maxd 600 --m 6 --q0 3 --no-ckpt --gcd-threads 2 \
-    --ec-fault h:-1 --out "$W/fatal" > "$W/fatal.out" 2> "$W/fatal.err"
+    --workers 1 --ec-fault h:-1 --out "$W/fatal" > "$W/fatal.out" 2> "$W/fatal.err"
 st=$?
 if [ $st -eq 3 ] && ! grep -v -x -f "$W/ref_$R.results.txt" "$W/fatal.results.txt" | grep -q .; then
     note "  persistent fault: exit status 3, no wrong line written"
@@ -148,9 +150,9 @@ fi
 # ---- interrupt and resume with checking on (--die-after-blocks N is the
 #      program's own test hook: it behaves like SIGTERM after N blocks)
 R=9689; S=surv$R.txt
-C="$R $S --skip 5 --maxd 2500 --m 6 --q0 3 --gcd-threads 1 --ckpt-mins 0.002 -v"
+C="$R $S --skip 5 --maxd 2500 --m 6 --q0 3 --gcd-threads 1 --ckpt-mins 0.002 -v --workers 1"
 if [ -n "$ORIG" ]; then
-    "$ORIG" $C --no-ckpt --out "$W/kref" > "$W/kref.out" 2> "$W/kref.err"
+    "$ORIG" ${C/ --workers 1/} --no-ckpt --out "$W/kref" > "$W/kref.out" 2> "$W/kref.err"
 else
     "$T" $C --no-ec --no-ckpt --out "$W/kref" > "$W/kref.out" 2> "$W/kref.err"
 fi

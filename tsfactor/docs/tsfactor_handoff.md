@@ -1,18 +1,19 @@
 # tsfactor: synthesis of factor.cpp + trinomial_scan — handoff document
 
-The complete record of tsfactor, rounds 1–15 (newest at the end).  This
+The complete record of tsfactor, rounds 1–16 (newest at the end).  This
 file is the durable cross-session reference; update it every round.  Parts
 A–E are round 1's design and are kept as written; later rounds say where
 they changed things.
 
-Pipeline (as of round 15; was coarse_sieve_wide → tsfactor → factor.cpp):
+Pipeline (as of round 16; was coarse_sieve_wide → tsfactor → factor.cpp):
 
     coarse_sieve (GPU)            every factor of degree <= 55
         -> out55.survivors.txt    one s per line (~3% of the s)
     tsfactor_cpu (CPU stage)      degrees 56..~279: -u 55 --maxd 279 (or
                                   --intervals 1), --workers N on one machine
         -> PREFIX.results.txt     "s d p<hex>" (least factor) | "s uD"
-    tsfactor_gpu (GPU stage)      from D+1 to the factor or the Swan bound
+    tsfactor_gpu (GPU stage)      from D+1 to the factor or the Swan bound;
+                                  up to 3 workers on one GPU by default (round 16)
         -> PREFIX.results.txt     "s d p<hex>" | "s primitive"/"s irreducible"
     irred_gpu / irred_cpu         independent check of any primitive candidate
     check-ntl                     verifies every reported factor divides
@@ -2534,8 +2535,9 @@ CHANGES
        exits.  So a run prints one "GPU squaring kernel" line and one
        "tuning:" line.
      - Each worker sets up its own device with the tuner's record and
-       kernel (TsPlatform::pin_kernel, no kernel line).  It does so under
-       the GPU turn (2.), so that its memory check (3.) sees the memory
+       kernel (TsPlatform::pin_kernel, no kernel line).  It does so one
+       worker at a time, holding the lock of the GPU's turns (2.) even
+       with --no-gpu-turns, so that its memory check (3.) sees the memory
        the workers before it took.  Each prints "worker k: GPU memory ...".
      - --gcd-mt automatic with N workers: ceil((cores - 1) / N), at most 4
        (still 4 on Gord's 12 hardware threads with 2 or 3 workers).
@@ -2680,3 +2682,196 @@ NOT DONE / IDEAS
     is a different but true degree.  It cannot arise in the CPU stage,
     where no .ckps is written below 100000 and a .ckpt resume keeps its
     block size.
+
+## Round 16 (half the GPU memory per worker; --workers auto; the workers' memory budget)
+
+From Gord's TESTPLAN_R11 logs (`logs/TESTPLAN_R11/`) and his round-16
+message.
+
+WHAT GORD'S RUNS OF ROUND 15 SHOWED  (RTX 2070 SUPER 8 GB, 12 threads, WSL2)
+  - Step 1-2: nvcc builds, versions 1.2; every suite PASS on both builds.
+  - Step 3, the 211 survivors of 0..6000 from degree 55 (one process took
+    101.6-102.0 min in R10 step 6):
+        --workers 2, --gcd-mt 4 (auto)                60.9 min
+        --workers 2, --gcd-mt 3 / 2                   67.6 / 69.7 min
+        --workers 2 --no-gpu-turns                    63.6 min
+        --workers 3, --gcd-mt 4 (auto)                47.3 min
+        --workers 3, --gcd-mt 3 / 2                   49.4 / 52.2 min
+        --workers 4, --gcd-mt 2                       hung (Ctrl-C at 5.7 min)
+    So 3 workers do the work 2.15x as fast as one process, 2 workers
+    1.67x; the turns help (60.9 against 63.6); --gcd-mt 4 is right.  Each
+    worker waited 0-11% of its time for the GPU, so the GPU was not yet
+    saturated by 3.  nvidia-smi: ~5.9 GB used with 2 workers, ~7.5 of 8 GB
+    with 3.  Windows stays responsive at that unless browsers want VRAM.
+  - The memory check: workers 2, 3 almost always printed the "still free"
+    figure worker 1 had printed (5247 or 5311 MB) -- each saw only its
+    own allocations.  So 4 workers at m = 42 all passed it, and the card
+    was oversubscribed: one process at 100% CPU, three at 0%, the GPU
+    "busy" with silent fans (WDDM paging), nothing written in 5.7 min.
+  - Steps 4-6: Ctrl-C with workers, Ctrl-C during a table rebuild (the
+    rebuild at 10^6: 183.3 s, residue 2f0ad6f634e15d82 = irred's), and the
+    watchdog (status 3 after 16 s) all as intended.
+  - R10's step 5 puzzle: bob's files had been removed between his runs.
+  - Production since: tsfactor_cpu --workers 2 on degree-55 survivors,
+    tsfactor_gpu --workers 3 on "s u2xx" lines.
+
+CHANGES
+  1. The GPU's h-table is a ring of m + 1 residues instead of a ping-pong
+     pair of 2 x m (TsGPU::dH, hb, hs).
+     - Slot j lives at position (hb + j) % (m + 1); the free position is
+       (hb + m) % (m + 1).  A Frobenius step squares slot m-1 into the
+       free position, slot m-2 into the place slot m-1 left, ..., slot 0
+       into slot 1's, then hb moves on by one.  The same squarings as
+       before, in the same kernels.
+     - Positions are hs = nw + TRSQ_PAD words apart.  A squaring reads up
+       to 5 words past the end of its input (gf2_trin_sqr.cuh: their
+       contents do not matter); with the pad between positions those words
+       are never the ones the squaring writes.
+     - The kernels that read the whole table take (H, hb, np, hs) and
+       address slot j at H + ((hb + j) % np) * hs: k_horner_fused,
+       k_ec_block_pass, k_ec_digest, and a new k_ec_fold_tab, the fold of
+       the table in slot order (the fold of its host copy, as before).
+       The hold table and host copies stay plain (m consecutive slots;
+       copies go slot by slot), so checkpoints are unchanged.
+     - Memory: (m + 1)(nw + 8) words instead of 2m nw: at m = 44, r =
+       136279841, 731 MB instead of 1430 MB.  A worker now takes ~1727 MB
+       of GPU memory with its CUDA context, against ~2425 MB, and 3 workers
+       ~5.2 GB of an 8 GB card.
+     - The selftest's output is identical to round 15's, fault statistics
+       included (logs/round16/selftest_gpu_emul.log).
+  2. The workers' memory budget, decided once in the parent.
+     - The tuner measures the free memory after its tuning, with its
+       buffers freed again: its context then holds the kernels a worker's
+       will (CUDA 12 loads them lazily).  It sends free and total, the
+       bytes of one table position (the h-table is m + 1 of them) and the
+       fixed bytes (PL.fixed_bytes: FFT, scratch, error checking, the
+       --gpu-gcd hook) with the tuning record.
+     - Free memory: what the tuner saw plus one CUDA context (its own,
+       gone when it exits), capped at the card's size.  A worker takes its
+       fixed buffers, m positions and a context of its own, which cannot
+       be measured from here.  From R11 step 3's nvidia-smi figures a
+       context is ~260-360 MB, so 384 MB is assumed.  Kept free: the
+       rebuild registers once (the turns serialise rebuilds; per worker
+       with --no-gpu-turns) and 256 MB.
+     - --workers N: if N do not fit at the tuned m, m is lowered while its
+       cost per degree (m t_sq + t_mul / m, from the tuning) stays within
+       5%, with a note.  Otherwise the run is refused before any worker
+       starts, naming the number that fits and the m that would let N
+       fit.  An explicit --m is never lowered.
+     - The workers no longer print "still free" (their own figure
+       misleads under WSL2); the parent prints the budget:
+         GPU memory: ~7672 of 8192 MB free; 3 workers at ~1727 MB each
+         (h-table 731 MB at m=44, other buffers 611 MB, a CUDA context
+         ~384 MB) leave ~2491 MB
+       Each worker's own check (fit_m) stays: it can only lower m, and on
+       native Linux it sees the other workers.
+     - Why not a staggered start (Gord's idea): under WSL2 a later figure
+       need not include the other processes either.  One measurement
+       before any worker exists, and arithmetic, does not depend on it.
+  3. --workers auto, the default of tsfactor_gpu on a GPU.
+     - 3 workers per GPU if they leave 1 GB of it free (for the desktop
+       and other programs), else 2 if they fit, else 1; no more than there
+       are survivors (unless in stream mode).  One line says which and
+       why: "workers: 3 (automatic; --workers N to choose)", "workers: 2
+       (automatic: 3 would leave less than 1 GB of the GPU's memory
+       free; ...)", "workers: 1 (automatic: 1 survivor to do)".
+     - On Gord's card the rule gives 3 (they leave ~2.5 GB).  Before the
+       ring it would have given 2 -- his suggestion of 2 for 8 GB and 3
+       from 12 GB, for the same reason.
+     - When it settles on 1, the parent sets up the device itself with
+       the tuner's record (no second tuning) and runs as one process.
+     - --gcd-mt automatic is computed again for the number chosen, and its
+       line printed then.
+     - tsfactor_cpu and the CUDA emulation keep one process by default
+       (PL.auto_workers()); --workers auto in tsfactor_cpu is 1.  The
+       emulation's ts_lines tests use --workers auto with EMUL_TOTAL_MB
+       (new, the card's size) and EMUL_FREE_MB.
+  4. -v with workers: "Current q 102     (s = 16649250)" (Gord's proposal),
+     so that the interleaved lines can be told apart.  Other lines as
+     before; one process prints "Current q 102" as always.
+  5. The fine-DDF hold table (m residues) is freed when the localisation
+     ends (TsDev::drop_hold, a scope guard in localize).  It used to stay
+     allocated to the end of the run, outside any budget.
+  6. Versions: tsfactor_cpu / tsfactor_gpu 1.3, TS_ROUND 16.  Round-15
+     checkpoints resume (tuned again, as after any change of binary).
+
+THE SCHEDULE AND THE SURVIVAL LAW (Gord's two questions; analysis only)
+  - Interval widths.  Gord's s=16649250 log (round 14, --sched opt, G
+    measured at 2000-2160, m = 42): 91 intervals, every width within
+    0.93-1.05 of sqrt(2 G k) after the first; q rose by a median of 49 =
+    G / m per interval.  That is Young's optimal checkpoint interval: a gcd
+    plays the checkpoint, a factor the failure, and the survival law makes
+    the hazard at degree k ~1/k.  So q grows linearly in the interval
+    count, i.e. like sqrt(k) -- "slightly sub-linear" in Gord's words --
+    and the widths stay below the fine-DDF threshold (2 r^(2/3) ~ 529644)
+    up to k ~ 70M > r/3.
+  - His s=12338357 log (the primitive one) came from a binary before round
+    10: its interval starts satisfy the round-6 recurrence k_{j+1} = k_j^2
+    / k_{j-1} - G with G = 4285 +- 0.5% throughout, whose widths grow
+    geometrically (width/k -> 0.445; 30205312..43658781).
+  - Cost: for survivors from k = 262 (S(k) ~ 1/k, the DP's own model), the
+    old trajectory costs 2.1% more scanning than the DP at its G (~4880:
+    63 s gcds, 13 ms/degree); a DP solved with G off by a factor of 2
+    either way costs 1.6-1.7% more; sqrt(2 G k) alone 0.2-0.3%.  The
+    expected cost hardly cares; what the old schedule did cost was
+    latency: a factor at 7.9M sat in a 3.1M-degree interval, not 173k.
+  - With workers the DP still optimises one worker's wall time.  In GPU
+    time a gcd is free while another worker scans, which argues for a
+    smaller G, but Gord's workers waited for the GPU only 0-11% of the
+    time (gcd-bound), where a smaller G means more gcds.  --sched-G N
+    allows the experiment (TESTPLAN_R12, step 6).
+  - The survival law, from Gord's probdist files (smallest-factor degrees
+    of every s, ten Mersenne exponents 3021377..74207281, 170 million
+    trinomials): S(k), the fraction with no factor of degree <= k, is
+    C / (k + 1/2) within 0.2% from k = 24 to 4096 (and within noise to
+    65536), with C = 1.7784 +- 0.0005 (fit over d = 24..4096); 16/9 =
+    1.7778.  k S(k) creeps up instead (1.743 at 24, 1.773 at 128).  Then
+    p(d) = S(d-1) - S(d) = C / (d^2 - 1/4) exactly, and the hazard p(d) /
+    S(d-1) = 1 / (d + 1/2), which is 1 - e^(-1/d) to O(1/d^3): the
+    coarse_sieve handoff's mid-range shape and the (16/9)/d^2 asymptote
+    are one law.  Below d ~ 24 no smooth formula fits: the hazard per
+    degree swings with the arithmetic of GF(2^d) (d = 8: 25% below 1 /
+    (d + 1/2), d = 9: 18% above, d = 12: 15% below, d = 16, 18, 20: 6-7%
+    below; within ~1% from d ~ 21).  Some
+    irreducibles can never divide a trinomial x^r + x^s + 1: e.g. x^4 +
+    x^3 + x^2 + x + 1, whose roots b have order 5 while 1 + b is a root
+    of x^4 + x^3 + 1, of order 15.  Exact small values: p(2) = 1/3, p(3)
+    = 4/21, p(4) = 2/21.
+
+VALIDATION (sandbox: tsfactor_cpu, and tsfactor_gpu as the emulation
+build; logs in logs/round16/)
+  - --selftest, ts_regress, ts_ckpt10 (both directions), ts_lines and
+    ts_ckps (both directions): all PASS on both builds.  The emulated
+    GPU selftest prints exactly what round 15's did.
+  - ts_lines, new: --workers 4 refused in 1100 MB ("--workers 2 fits");
+    --workers auto giving 3 (8000 MB free), 2 (1500 MB: 3 would leave less
+    than 1 GB), 1 in-process (500 MB), and 1 for a one-survivor list (no
+    "worker 1:" lines); -v with --workers: every "Current q" line tagged,
+    without: none; tsfactor_cpu --workers auto: one process.
+  - The budget at full size (logs/round16/workers_budget_fullsize_gpu_emul.log;
+    emulated, EMUL_TOTAL_MB=8192 EMUL_FREE_MB=7288 to match Gord's card):
+    per worker ~1727 MB at m = 44; 5 refused ("--workers 4 fits"); 4
+    refused with 6000 MB free ("--workers 3 fits"); auto with 5500 MB
+    free: 2 workers ("3 would leave less than 1 GB"), interrupted cleanly.
+  - Round 16 resumes round 15's checkpoints (Gord's production binaries,
+    origin/main 293a7fd; logs/round16/resume_round15_checkpoints.log): a
+    .ckpt, and a .ckps alone, on both builds; tuned again, results equal
+    to an uninterrupted run's.
+
+  - nvcc 13.5 (from pip; no GPU here) for sm_75: tsfactor_gpu.cu compiles
+    and links warning-free with -Wall -Wextra, and its --version runs.
+    No kernel spills; the four table kernels use 20-52 registers (round
+    15's three: 46-58).  The kernels step the slot position along with j
+    instead of dividing (k_ec_fold_tab: one division per thread).
+
+NOT VERIFIED
+  - Not on a real GPU: the ring's speed (it should not change: the same
+    squarings; the table kernels run once per block), and the 384 MB
+    context estimate (TESTPLAN_R12 steps 3-4).
+
+NOT DONE / IDEAS
+  - 4 workers fit on 8 GB now (~400 MB left).  Whether they are faster
+    than 3 is TESTPLAN_R12's optional step 4b.
+  - The schedule's G with workers (above).
+  - After its last gcd a worker waits for the turn even when it only needs
+    CanZass and the result line (from round 15).

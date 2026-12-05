@@ -1,4 +1,4 @@
-# tsfactor_gpu / tsfactor_cpu / factor_ec — round 11 (tsfactor round 15)
+# tsfactor_gpu / tsfactor_cpu / factor_ec — tsfactor round 16
 
 Everything needed to continue this work — in the same conversation or a new
 one — and everything Gord needs to try it. This is the `tsfactor/`
@@ -6,7 +6,39 @@ directory of github.com/nclvrps/mersenne_trinomial (formerly shipped as the
 tsfactor devkit). A new conversation needs the repository (clone it) and
 these docs; nothing else.
 
-## Round 15 (this round): GPU workers, versions 1.2
+## Round 16 (this round): half the GPU memory per worker, `--workers auto`, versions 1.3
+
+* **Half the GPU memory per worker:** the h-table is a ring of m+1
+  residues instead of two tables of m.  At m = 44 that is 731 MB instead of
+  1430, so a worker takes ~1.7 GB with its CUDA context (was ~2.4 GB), and
+  three take ~5.2 GB of an 8 GB card.  The same squarings; the selftest
+  prints exactly what round 15's did.
+* **The workers' memory is budgeted once,** from the free memory the tuner
+  measured before any worker existed.  Gord's R11 showed that under WSL2 a
+  process's own figure leaves out the other workers, so 4 workers on 8 GB
+  passed every check and then crawled.  Now too many workers are refused
+  before they start ("--workers 3 fits"), or m is lowered by at most 5%
+  of speed.  The parent prints the budget; the workers no longer print a
+  misleading "still free".
+* **`--workers auto` is tsfactor_gpu's default:** 3 workers if they leave 1
+  GB of the GPU free, else 2, else 1, never more than there are
+  survivors.  (Gord's R11 step 3: 3 workers 2.15x as fast as one process,
+  2 workers 1.67x.)  tsfactor_cpu and the CUDA emulation keep 1.
+* **Also:**
+  * `-v` with workers tags `Current q 102     (s = 16649250)`;
+  * the fine-DDF hold table is freed after use;
+  * the emulator's `EMUL_TOTAL_MB` sets the card's size for tests.
+* **Analysis only (no code):**
+  * the schedule: widths follow sqrt(2Gk) (Young's checkpoint law);
+  * the survival law: S(k) = C/(k + 1/2), C = 1.778, from Gord's probdist
+    files;
+  * see the handoff, "Round 16".
+* **Docs:**
+  * what to run: `docs/TESTPLAN_R12.md`;
+  * details: `docs/tsfactor_handoff.md`, section "Round 16";
+  * Gord's R11 results: `logs/TESTPLAN_R11/`.
+
+## Round 15: GPU workers, versions 1.2
 
 * **`tsfactor_gpu --workers N`**: N survivors at once on one GPU (Gord's
   R10 step 6: two separate processes did the work 1.5x faster than one).
@@ -300,7 +332,7 @@ host logic. It cannot show a data race and it cannot time a GPU.
 
 ## Where to pick up
 
-The end of Round 15 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
-IDEAS"). First: Gord's TESTPLAN_R11 results (nvcc on round 15; GPU
-workers with and without turns on his step-6 survivors; the memory check
-on his card under WSL2).
+The end of Round 16 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
+IDEAS"). First: Gord's TESTPLAN_R12 results (nvcc on round 16; the ring
+h-table's speed on his card; the budget against nvidia-smi under WSL2,
+which calibrates the 384 MB context estimate; 3 against 4 workers).

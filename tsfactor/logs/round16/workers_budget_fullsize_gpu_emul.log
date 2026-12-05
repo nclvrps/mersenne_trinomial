@@ -1,0 +1,47 @@
+# Round 16: the GPU workers' memory budget at full size, emulated GPU sized like Gord's card
+# (EMUL_TOTAL_MB=8192; EMUL_FREE_MB=7288 = what his tuner/worker 1 saw in R11).  The FFT and m
+# are pinned (--fft 3,3 --sq-kernel k2 --m 44) so that no slow emulated tuning runs.
+# l3.txt: 12338357, 16649250, 100001 (-u 261)
+
+$ EMUL_TOTAL_MB=8192 EMUL_FREE_MB=7288 tsfactor_gpu 136279841 l3.txt -u 261 --fft 3,3 --sq-kernel k2 --m 44 --workers 5 --out a
+tsfactor_gpu 1.3 (round 16, GPU build, CUDA emulation)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to a.ec.log
+3 survivors from l3.txt
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=44 (t_sq 0.000 ms, t_mul 0.0 ms)
+ERROR: 5 workers do not fit in the GPU's memory: ~7672 of 8192 MB are free, and at m=44 they need ~9002 MB: ~1727 MB each (h-table 731 MB, other buffers 611 MB, a CUDA context ~384 MB), and 370 MB kept free.
+       --workers 4 fits.
+       (Or close other programs that use the GPU.)
+(status 1)
+
+$ EMUL_TOTAL_MB=8192 EMUL_FREE_MB=6000 tsfactor_gpu ... --workers 4 --out b      (less free: a busier desktop)
+ERROR: 4 workers do not fit in the GPU's memory: ~6384 of 8192 MB are free, and at m=44 they need ~7276 MB: ~1727 MB each (h-table 731 MB, other buffers 611 MB, a CUDA context ~384 MB), and 370 MB kept free.
+       --workers 3 fits.
+       (Or close other programs that use the GPU.)
+(status 1)
+
+$ EMUL_TOTAL_MB=8192 EMUL_FREE_MB=5500 tsfactor_gpu ... --workers auto --no-ckpt --out c      (Ctrl-C after 30 s)
+tsfactor_gpu 1.3 (round 16, GPU build, CUDA emulation)
+3 survivors from l3.txt
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=44 (t_sq 0.000 ms, t_mul 0.0 ms)
+workers: 2 (automatic: 3 would leave less than 1 GB of the GPU's memory free; --workers N to choose)
+GPU memory: ~5884 of 8192 MB free; 2 workers at ~1727 MB each (h-table 731 MB at m=44, other buffers 611 MB, a CUDA context ~384 MB) leave ~2431 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 261 m=44 gcd-mt=1 workers=2
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 731 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 715 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 731 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 715 MB each, up to 3 at a time
+worker 1: GPU turns: waited 0 s in all for the GPU
+worker 1: error checking: 0 blocks and 1 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 0 gcd(s) certified, 0 not certified
+worker 1: interrupted: 0 found, 0 u; exiting
+worker 2: GPU turns: waited 29 s in all for the GPU
+worker 2: error checking: 0 blocks and 1 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 0 gcd(s) certified, 0 not certified
+worker 2: interrupted: 0 found, 0 u; exiting
+interrupted (2 workers): 0 found, 0 u
+(status 0)

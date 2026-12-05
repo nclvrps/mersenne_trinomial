@@ -81,8 +81,8 @@ Some code may have been inspired by:
 
 // Version.  The fingerprint of a tuning record starts with this, so a
 // checkpoint tuned by another round is re-tuned when resumed.
-#define TS_ROUND 15
-#define TS_ROUND_STR "round 15"
+#define TS_ROUND 16
+#define TS_ROUND_STR "round 16"
 
 // ---------------------------------------------------------------------------
 // error checking: configuration, event log, statistics, fault injection
@@ -221,7 +221,8 @@ static void ec_inject_note(int site, u64 bit) {
 // TsDev: what the scan driver needs from the arithmetic.
 //
 // State that lives with the arithmetic (VRAM for TsGPU, RAM for TsCPU):
-//   the h-table (m residues mod T, ping-ponged by the squaring), the
+//   the h-table (m residues mod T; TsGPU's is a ring of m + 1 since round
+//   16, ping-ponged before), the
 //   accumulator A, the block polynomial C, scratch, the error-checking
 //   window state (D, S_start), and on demand a "hold" copy of the h-table
 //   for fine DDF.  A residue is nw = ceil(r/64) words with bits >= r zero.
@@ -230,7 +231,8 @@ static void ec_inject_note(int site, u64 bit) {
 //     anything else); no flipping to the reciprocal trinomial, ever, so
 //     both backends hold IDENTICAL h-tables and accumulators.
 //   - host copies of an h-table are m*nw words, slot j at offset j*nw;
-//     table_fold()/hold_fold() fold exactly that layout.
+//     table_fold()/hold_fold() fold exactly that layout, whatever the
+//     device's own.
 //   - fault-injection points sit where TsGPU has always had them (inside
 //     init_h_at and mul_A_by_C; inject_* elsewhere), drawing from
 //     ec_inject_rnd in the same order.
@@ -329,6 +331,7 @@ struct TsDev {
     virtual void A_to_host(std::vector<u64> &out) = 0;
     virtual void A_from_host_raw(const std::vector<u64> &in) = 0;
     virtual void need_hold() = 0;
+    virtual void drop_hold() = 0;              // round 16: free it again
     virtual void hold_save() = 0;              // hold <- current table
     virtual void hold_restore() = 0;           // current table <- hold
 
@@ -1121,6 +1124,7 @@ static bool lock_prefix(const std::string &prefix) {
 // at a normal exit, while still holding the lock; also registered with
 // atexit, so that an error exit (a bad list, say) leaves no lock file behind
 static int g_worker_unlock_guard = 0;   // set in --workers children
+static int g_worker = 0;                // 1..N in a --workers child, else 0
 static void unlock_prefix() {
     if (g_prefix_lock_fd < 0 || g_worker_unlock_guard) return;
     unlink(g_prefix_lock_path.c_str());
@@ -1245,6 +1249,14 @@ static void remove_fine(const std::string &base) {
 // The DP has neither problem.  (With today's ~17 s gcds, G ~ 1300, the
 // optimal widths grow like sqrt(k) in the deep tail -- close to linear
 // growth, which is why --sched linear q0=20 comes within 1% of it there.)
+// Round 16: in the deep tail the optimum is Young's checkpoint interval,
+// w = sqrt(2 G k): a gcd plays the checkpoint, a factor the failure, and
+// the survival law makes the hazard at degree k ~1/k.  q = w/m then grows
+// by G/m per interval -- linearly in the interval count, i.e. like
+// sqrt(k).  Gord's s=16649250 log (round 14, G ~ 2000-2160, m = 42):
+// widths 0.93-1.05 of sqrt(2 G k), q up by a median 49 = G/m per
+// interval.  The geometric widths of his s=12338357 log (w/k -> 0.445)
+// were the round-6 recurrence above, with G = 4285 throughout.
 struct DPSched {
     u64 k0 = 0, K = 0;
     double G = 0;
@@ -2078,6 +2090,13 @@ static bool localize(TsDev &G, GcdPool &pool, const SParams &P, u64 r,
         }
     }
     G.need_hold();
+    // round 16: the hold table (half the size of the h-tables) lives only
+    // as long as the localization -- a worker's memory budget counts the
+    // h-tables, not this, and it was kept to the end of the run before
+    struct HoldDrop {
+        TsDev &g;
+        ~HoldDrop() { g.drop_hold(); }
+    } hold_drop{G};
     std::vector<u64> hostA, hsave;
     EcFold hold_f;
     ecf_zero(hold_f);
@@ -2652,7 +2671,12 @@ static ScanOut scan_one_s_once(TsDev &G, GcdPool &pool, const SParams &P,
         if (k > rhigh) break;
         long q = Q.q;
         if (P.verbose) {
-            printf("Current q %ld\n", q);
+            // round 16: with --workers the processes' -v lines interleave
+            // on the terminal; this line says whose intervals follow
+            if (g_worker)
+                printf("Current q %ld     (s = %" PRIu64 ")\n", q, G.s);
+            else
+                printf("Current q %ld\n", q);
             if (P.verbose >= 2 && P.sched_opt && !P.sched_G)
                 printf("   [schedule G %" PRIu64 " degrees: gcd %.1f s, "
                        "%.2f ms/degree]\n", sched_G_now(P),
@@ -4176,6 +4200,16 @@ struct TsPlatform {
         return false;
     }
     virtual size_t table_bytes_per_m(TsDev &G) { (void)G; return 0; }
+    // round 16: the rest of what one process allocates on the device (FFT,
+    // scratch, error checking, the --gpu-gcd hook) -- the GPU workers'
+    // memory budget -- and whether a run without --workers chooses their
+    // number itself (a GPU build on a real GPU; not the CPU build, nor the
+    // CUDA emulation)
+    virtual size_t fixed_bytes(TsDev &G, bool gpu_gcd) {
+        (void)G; (void)gpu_gcd;
+        return 0;
+    }
+    virtual bool auto_workers() const { return false; }
     // who is measuring: program, round, device -- the tuning record's key
     virtual std::string fingerprint() = 0;
     virtual bool has_gpu_gcd() const { return false; }
@@ -4338,12 +4372,15 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  tail -f) and stop after N seconds without a new\n"
         "                  line; 0 = never (a pipe still ends when its writer\n"
         "                  closes it).  Without it, input ends at EOF\n"
-        "  --workers N     N survivors at once, one process each; one tuning,\n"
-        "                  one results file, one --out.  tsfactor_cpu: ~1.2 GB\n"
-        "                  of RAM each at r = 136279841.  tsfactor_gpu (round\n"
-        "                  15): the workers share the GPU, taking turns: one\n"
-        "                  scans while the others wait for their gcds on the\n"
-        "                  CPU (~2.3 GB of GPU memory each at m=42)\n"
+        "  --workers N|auto   N survivors at once, one process each; one\n"
+        "                  tuning, one results file, one --out.  tsfactor_cpu:\n"
+        "                  ~1.2 GB of RAM each at r = 136279841 (default 1).\n"
+        "                  tsfactor_gpu: the workers share the GPU, taking\n"
+        "                  turns: one scans while the others wait for their\n"
+        "                  gcds on the CPU (~1.7 GB of GPU memory each at\n"
+        "                  m=44).  Default (auto): 3 if they leave 1 GB of the\n"
+        "                  GPU's memory free, else 2, else 1, and no more than\n"
+        "                  there are survivors.  More than fit are refused\n"
         "  --no-gpu-turns  GPU workers use the GPU at the same time\n"
         "  --watchdog-mins N   stop (exit status 3) after N minutes without\n"
         "                  progress on a survivor (default 60; 0 = off)\n"
@@ -4840,7 +4877,6 @@ struct WorkShared {
     std::atomic<u64> found, u, prim, range;
     pthread_mutex_t gpu;       // round 15: the GPU's turn (GPU workers)
 };
-static int g_worker = 0;                    // 1..N in a worker, else 0
 static volatile sig_atomic_t g_child_exit = 0;
 static void on_sigchld(int) { g_child_exit = 1; }
 
@@ -4865,7 +4901,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     bool gcd_mt_auto = false;
     std::vector<SRange> ranges;        // --range (empty: every s)
     double stdin_timeout = -1;         // --stdin-timeout (stream mode if >= 0)
-    int workers = 1;                   // --workers
+    int workers = 0;                   // --workers N; 0 not given; -1 auto
     bool gpu_turns = true;             // --no-gpu-turns (GPU workers)
     // --gpu-gcd: off by default again since round 15 (round 13 had it on).
     // Gord's R10 step 6: the same wall time without it on one process, and
@@ -4904,7 +4940,18 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         else if (a == "--intervals") P.max_iv = atol(need("--intervals"));
         else if (a == "--stdin-timeout")
             stdin_timeout = atof(need("--stdin-timeout"));
-        else if (a == "--workers") workers = atoi(need("--workers"));
+        else if (a == "--workers") {
+            const std::string v = need("--workers");
+            char *e = nullptr;
+            const long n = strtol(v.c_str(), &e, 10);
+            if (v == "auto") workers = -1;
+            else if (!v.empty() && !*e && n >= 1 && n <= 256) workers = (int)n;
+            else {
+                fprintf(stderr, "bad --workers %s (auto, or 1..256)\n",
+                        v.c_str());
+                exit(1);
+            }
+        }
         else if (a == "--no-gpu-turns") gpu_turns = false;
         else if (a == "--watchdog-mins")
             g_wd_secs = 60.0 * atof(need("--watchdog-mins"));
@@ -5021,19 +5068,23 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                 "this is %s\n", PL.prog());
         exit(1);
     }
-    if (workers < 1 || workers > 256) {
-        fprintf(stderr, "need 1 <= --workers <= 256\n");
-        exit(1);
-    }
+    // round 16: without --workers, tsfactor_gpu on a GPU chooses (--workers
+    // auto: 3 if they leave 1 GB of the card free, else 2 or 1 -- decided
+    // after the tuning, below); otherwise one process.  --selftest
+    // and --bench use one device in this process.  tsfactor_cpu's auto: 1.
+    if (workers == 0) workers = PL.auto_workers() ? -1 : 1;
+    if (workers == -1 && (!PL.device_after_fork() || do_selftest || do_bench))
+        workers = 1;
+    const bool w_auto = workers == -1;
     if (workers > 1 && !PL.can_fork_workers()) {
         fprintf(stderr, "--workers is not available in %s\n", PL.prog());
         exit(1);
     }
     // round 15: GPU workers -- no device call in this process before the
     // fork; workers spread over the devices given, in turn
-    const bool fork_dev = workers > 1 && PL.device_after_fork();
+    const bool fork_dev = (workers > 1 || w_auto) && PL.device_after_fork();
     const std::vector<int> devs = PL.device_list();
-    if (devs.size() > 1 && (size_t)workers < devs.size()) {
+    if (!w_auto && devs.size() > 1 && (size_t)workers < devs.size()) {
         fprintf(stderr, "--device lists %zu devices: that needs --workers "
                 "%zu or more (worker k runs on device k, in turn)\n",
                 devs.size(), devs.size());
@@ -5058,22 +5109,30 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                         : gcd_base_bits > 16320 ? 16320 : gcd_base_bits;
     if (gcd_mt <= 0 && PL.default_gcd_mt() > 0 && !do_selftest)
         gcd_mt = PL.default_gcd_mt();
-    if (gcd_mt <= 0) {
-        gcd_mt_auto = true;
-        // automatic: the cores left over by the gcd workers and the scan
-        // thread, at most 4 (a matrix step has 4 independent products;
-        // more threads only help its 8-product sibling).  The selftest
-        // stays on one thread unless told otherwise.
-        unsigned hc = std::thread::hardware_concurrency();
-        int per = hc > 1 ? (int)((hc - 1) / (unsigned)gcd_threads) : 1;
-        if (workers > 1)       // GPU workers' gcds overlap only in part
-            per = hc > 1 ? (int)((hc - 1 + workers - 1) / (unsigned)workers)
-                         : 1;
-        gcd_mt = (do_selftest || !hyb_threads_ok()) ? 1
-                 : per < 1 ? 1 : per > 4 ? 4 : per;
-    }
-    hyb_threads = gcd_mt > 64 ? 64 : gcd_mt;
+    if (gcd_mt <= 0) gcd_mt_auto = true;
+#endif
+    // automatic: the cores left over by the gcd workers and the scan
+    // thread, at most 4 (a matrix step has 4 independent products; more
+    // threads only help its 8-product sibling).  The selftest stays on one
+    // thread unless told otherwise.  (Round 16: again once --workers auto
+    // has chosen the number of workers.)
+    auto auto_gcd_mt = [&](int nwk) {
+#ifdef HAVE_NTL
+        if (gcd_mt_auto) {
+            unsigned hc = std::thread::hardware_concurrency();
+            int per = hc > 1 ? (int)((hc - 1) / (unsigned)gcd_threads) : 1;
+            if (nwk > 1)       // the workers' gcds overlap only in part
+                per = hc > 1 ? (int)((hc - 1 + nwk - 1) / (unsigned)nwk) : 1;
+            gcd_mt = (do_selftest || !hyb_threads_ok()) ? 1
+                     : per < 1 ? 1 : per > 4 ? 4 : per;
+        }
+        hyb_threads = gcd_mt > 64 ? 64 : gcd_mt;
 #else
+        (void)nwk;
+#endif
+    };
+    auto_gcd_mt(w_auto ? 2 : workers);
+#ifndef HAVE_NTL
     (void)gcd_mt; (void)gcd_base_bits; (void)gcd_mt_auto;
 #endif
     if (do_selftest) {
@@ -5143,19 +5202,23 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     fprintf(stderr, "%s %s (%s, %s)\n", PL.prog(), PL.version(), TS_ROUND_STR,
             PL.build());
     fprintf(stderr, "GCD backend: %s\n", gcd_backend());
+    // (round 16: under --workers auto, once the number is known)
+    auto say_gcd_mt = [&]() {
 #ifdef HAVE_NTL
-    if (hyb_threads > 1) {
-        const bool engine = (g_ec.on && g_ec.gcd_cert && !hyb_cert_xgcd) ||
-                            g_use_hybrid || g_engine_cpu;
-        if (engine)
-            fprintf(stderr, "gcd: %d threads inside each gcd (--gcd-mt %d%s)"
-                    "\n", hyb_threads, hyb_threads,
-                    gcd_mt_auto ? ", chosen automatically" : "");
-        else if (!gcd_mt_auto)
-            fprintf(stderr, "gcd: --gcd-mt has no effect on NTL's own gcd "
-                    "(--gcd-ntl / --ecg-xgcd / --ecg-dup)\n");
-    }
+        if (hyb_threads > 1) {
+            const bool engine = (g_ec.on && g_ec.gcd_cert && !hyb_cert_xgcd) ||
+                                g_use_hybrid || g_engine_cpu;
+            if (engine)
+                fprintf(stderr, "gcd: %d threads inside each gcd (--gcd-mt "
+                        "%d%s)\n", hyb_threads, hyb_threads,
+                        gcd_mt_auto ? ", chosen automatically" : "");
+            else if (!gcd_mt_auto)
+                fprintf(stderr, "gcd: --gcd-mt has no effect on NTL's own gcd "
+                        "(--gcd-ntl / --ecg-xgcd / --ecg-dup)\n");
+        }
 #endif
+    };
+    if (!w_auto) say_gcd_mt();
     g_ec.log_path = out_prefix + ".ec.log";
     if (g_ec.on) {
         fprintf(stderr, "error checking: ON -- h-table chain every %ld "
@@ -5644,7 +5707,8 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         if (!per || !PL.mem_info(fr, tot)) return mm;
         const size_t reserve = (size_t)(TsDev::RB_NREG + 2) * D.nw * 8 +
                                ((size_t)256 << 20);
-        auto need = [&](int k) { return (size_t)k * per + reserve; };
+        // (round 16: the GPU's table is a ring of m + 1 positions)
+        auto need = [&](int k) { return (size_t)(k + 1) * per + reserve; };
         if (need(mm) <= fr) return mm;
         const double MB = 1.0 / (1 << 20);
         int k = mm;
@@ -5669,10 +5733,24 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     // pass per distinct device in --device (identical GPUs share one), and
     // passes the records to the workers; each worker then sets up its own
     // device with that record and the tuner's squaring kernel, one worker
-    // at a time (so each memory check sees the others).
+    // at a time.
+    //
+    // Round 16: how many workers, and at which m, is decided here, once,
+    // from the free memory the tuner saw when no worker existed yet (its
+    // tuning done, its buffers freed again).  Gord's R11: under WSL2 a
+    // process's free-memory figure need not count the other processes'
+    // allocations (worker 2 saw what worker 1 had seen), so the workers'
+    // own checks let 4 workers onto an 8 GB card, where WDDM paged them to
+    // a crawl.  A worker takes its fixed buffers, its h-table (m + 1
+    // positions) and a CUDA context, whose size cannot be measured from
+    // here: R11 step 3 implies ~260-360 MB, so 384 MB is assumed.  The
+    // rebuild registers count once (the GPU's turns serialise the
+    // rebuilds; each worker without them), and 256 MB stay free.  The
+    // per-worker check (fit_m) stays: it can only lower m.
     struct DevTune {
         int dev, kernel, m, ok;
         TsTune T;
+        u64 free_b, total_b, fixed_b, per_b;   // round 16: the budget's inputs
     };
     std::vector<DevTune> dtune;
     TsTune T;
@@ -5706,6 +5784,12 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             std::vector<std::string> fps;
             for (int dv : ul) {
                 PL.select_device(dv);
+                // round 16: free with this process's context and nothing
+                // else of ours on the device -- after the tuning, when the
+                // context holds the kernels a worker's will (CUDA 12 loads
+                // them lazily) and the tuning's buffers are freed again
+                size_t fr0 = 0, tot0 = 0;
+                bool memk = PL.mem_info(fr0, tot0);
                 const std::string f = PL.fingerprint();
                 DevTune d;
                 memset(&d, 0, sizeof d);
@@ -5723,9 +5807,14 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                     d.T = tune_dev(*D);
                     d.m = want_m ? want_m : (int)d.T.m;
                     d.kernel = PL.kernel_of(*D);
+                    d.fixed_b = PL.fixed_bytes(*D, gpu_gcd);
+                    d.per_b = PL.table_bytes_per_m(*D);
                     d.ok = 1;
                     D->fini();
+                    memk = PL.mem_info(fr0, tot0);
                 }
+                d.free_b = memk ? fr0 : 0;
+                d.total_b = memk ? tot0 : 0;
                 out.push_back(d);
                 fps.push_back(f);
             }
@@ -5758,9 +5847,175 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                     "(see above)\n");
             exit(1);
         }
-        T = dtune[0].T;
-        m = dtune[0].m;
-        if (m < 2 || m > 64) { fprintf(stderr, "need 2 <= m <= 64\n"); exit(1); }
+        for (const DevTune &d : dtune)
+            if (d.m < 2 || d.m > 64) {
+                fprintf(stderr, "need 2 <= m <= 64\n");
+                exit(1);
+            }
+
+        // ---- round 16: the workers' memory budget ----
+        const double MB = 1.0 / 1048576, CTX = 384.0 * 1048576,
+                     KEEP = 256.0 * 1048576,
+                     RB = (double)(TsDev::RB_NREG + 2) * (double)((r + 63) / 64) * 8;
+        auto rec = [&](int dv) -> DevTune & {
+            size_t di = 0;
+            while (di + 1 < dtune.size() && dtune[di].dev != dv) di++;
+            return dtune[di];
+        };
+        // the workers device d gets out of n (worker k on devs[(k-1) % #])
+        auto share = [&](int dv, int n) {
+            if (devs.empty()) return n;
+            int c = 0;
+            for (int k = 1; k <= n; k++)
+                if (devs[(size_t)(k - 1) % devs.size()] == dv) c++;
+            return c;
+        };
+        // free memory with the tuner's context given back (what a tool such
+        // as nvidia-smi showed free before the run), and what n workers
+        // take at m, each with a context, with what is kept free
+        auto avail = [&](const DevTune &d) {
+            const double a = (double)d.free_b + CTX;
+            return d.total_b && a > (double)d.total_b ? (double)d.total_b : a;
+        };
+        // (the GPU's h-table: m + 1 positions, a ring)
+        auto tab = [&](const DevTune &d, int mm) {
+            return (mm + 1) * (double)d.per_b;
+        };
+        auto each = [&](const DevTune &d, int mm) {
+            return (double)d.fixed_b + tab(d, mm) + CTX;
+        };
+        double head = KEEP;            // left free for others (auto's 3: 1 GB)
+        auto kept = [&](int n) { return (gpu_turns ? 1 : n) * RB + head; };
+        auto need = [&](const DevTune &d, int n, int mm) {
+            return n * each(d, mm) + kept(n);
+        };
+        auto cost = [&](const DevTune &d, int mm) {   // per degree (tuning)
+            return mm * d.T.t_sq + d.T.t_mul / mm;
+        };
+        // the largest m <= the record's that lets n workers fit on d:
+        // within 5% of its cost per degree (any m >= 8 if !within; the
+        // record's own m alone under --m); 0 if none
+        auto fit = [&](const DevTune &d, int n, bool within) -> int {
+            if (n <= 0 || d.free_b == 0) return d.m;   // nothing to check
+            for (int mm = d.m; mm >= 8 || mm == d.m; mm -= 2) {
+                if (need(d, n, mm) <= avail(d)) return mm;
+                if (want_m) break;
+                if (within && !(d.T.t_sq > 0 && d.T.t_mul > 0 &&
+                                cost(d, mm - 2) <= 1.05 * cost(d, d.m)))
+                    break;
+            }
+            return 0;
+        };
+        auto fits_all = [&](int n) {
+            for (const DevTune &d : dtune)
+                if (!fit(d, share(d.dev, n), true)) return false;
+            return true;
+        };
+        const char *why = "";
+        if (w_auto) {
+            // 3 workers per GPU if they leave 1 GB of it free for other
+            // programs (Gord's R11 step 3: 3 were the fastest on his 8 GB
+            // card -- with the round-16 table they take ~5.2 GB of it),
+            // else 2, else 1; and no more than there are survivors
+            const int nd = devs.empty() ? 1 : (int)devs.size();
+            workers = 3 * nd;
+            if (!sin_open && queue.size() < (size_t)workers) {
+                workers = queue.size() ? (int)queue.size() : 1;
+                why = "survivors";
+            }
+            if (workers > 2 * nd) {
+                head = 1024.0 * 1048576;
+                if (!fits_all(workers)) {
+                    workers = 2 * nd;
+                    why = "room";
+                }
+                head = KEEP;
+            }
+            while (workers > 1 && !fits_all(workers)) {
+                workers--;
+                why = "memory";
+            }
+            if (!*why)
+                fprintf(stderr, "workers: %d (automatic; --workers N to "
+                        "choose)\n", workers);
+            else if (!strcmp(why, "survivors"))
+                fprintf(stderr, "workers: %d (automatic: %zu survivor%s to "
+                        "do)\n", workers, queue.size(),
+                        queue.size() == 1 ? "" : "s");
+            else if (!strcmp(why, "room"))
+                fprintf(stderr, "workers: %d (automatic: %d would leave less "
+                        "than 1 GB of the GPU's memory free; --workers N to "
+                        "choose)\n", workers, 3 * nd);
+            else
+                fprintf(stderr, "workers: %d (automatic: %d would not fit in "
+                        "the GPU's free memory; --workers N to choose)\n",
+                        workers, workers + 1);
+            auto_gcd_mt(workers);
+            say_gcd_mt();
+        } else if (!fits_all(workers)) {
+            // asked for more than fit: refuse, with what would fit
+            int nfit = workers;
+            while (nfit > 1 && !fits_all(nfit)) nfit--;
+            for (const DevTune &d : dtune) {
+                const int nd = share(d.dev, workers);
+                if (fit(d, nd, true)) continue;
+                const int any = want_m ? 0 : fit(d, nd, false);
+                fprintf(stderr, "ERROR: %d workers%s do not fit in the GPU's "
+                        "memory: ~%.0f of %.0f MB are free, and at m=%d they "
+                        "need ~%.0f MB: ~%.0f MB each (h-table %.0f MB, "
+                        "other buffers %.0f MB, a CUDA context ~%.0f MB), and "
+                        "%.0f MB kept free.\n", nd,
+                        devs.size() > 1 ? (" on device " +
+                                           std::to_string(d.dev)).c_str() : "",
+                        avail(d) * MB, d.total_b * MB, d.m,
+                        need(d, nd, d.m) * MB, each(d, d.m) * MB,
+                        tab(d, d.m) * MB, d.fixed_b * MB, CTX * MB,
+                        kept(nd) * MB);
+                std::string alt;
+                if (nfit < workers && fits_all(nfit))
+                    alt += "--workers " + std::to_string(nfit) + " fits.";
+                if (any) {
+                    char t[160];
+                    if (d.T.t_sq > 0 && d.T.t_mul > 0)
+                        snprintf(t, sizeof t, "--m %d would let %d fit, ~%.0f%% "
+                                 "slower per degree.", any, nd,
+                                 100 * (cost(d, any) / cost(d, d.m) - 1));
+                    else
+                        snprintf(t, sizeof t, "--m %d would let %d fit.", any,
+                                 nd);
+                    alt += (alt.empty() ? "" : "  ") + std::string(t);
+                }
+                if (!alt.empty()) fprintf(stderr, "       %s\n", alt.c_str());
+                fprintf(stderr, "       (Or close other programs that use the "
+                        "GPU.)\n");
+            }
+            exit(1);
+        }
+        // the m each device's workers start with, and the budget's line
+        for (DevTune &d : dtune) {
+            const int nd = share(d.dev, workers);
+            if (nd < 1 || d.free_b == 0) continue;
+            const int mm = fit(d, nd, true);
+            if (workers > 1 && mm && mm < d.m)
+                fprintf(stderr, "note: m=%d instead of %d%s, so that %d "
+                        "workers fit in the GPU's memory (~%.1f%% slower per "
+                        "degree)\n", mm, d.m, devs.size() > 1 ?
+                        (" on device " + std::to_string(d.dev)).c_str() : "",
+                        nd, 100 * (cost(d, mm) / cost(d, d.m) - 1));
+            if (workers > 1 && mm) {
+                d.m = mm;
+                fprintf(stderr, "GPU memory%s: ~%.0f of %.0f MB free; %d "
+                        "workers at ~%.0f MB each (h-table %.0f MB at m=%d, "
+                        "other buffers %.0f MB, a CUDA context ~%.0f MB) leave "
+                        "~%.0f MB\n", devs.size() > 1 ?
+                        (", device " + std::to_string(d.dev)).c_str() : "",
+                        avail(d) * MB, d.total_b * MB, nd, each(d, mm) * MB,
+                        tab(d, mm) * MB, mm, d.fixed_b * MB,
+                        CTX * MB, (avail(d) - nd * each(d, mm)) * MB);
+            }
+        }
+        T = rec(devs.empty() ? -1 : devs[0]).T;
+        m = rec(devs.empty() ? -1 : devs[0]).m;
         P.tune = T;
     }
     if (P.q0 <= 0) P.q0 = (long)((600 + m - 1) / m);
@@ -5806,7 +6061,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             exit(1);
         }
         new (WS) WorkShared();
-        if (fork_dev && gpu_turns) {
+        if (fork_dev) {        // the set-up always; the scans if gpu_turns
             pthread_mutexattr_t ma;
             pthread_mutexattr_init(&ma);
             pthread_mutexattr_setpshared(&ma, PTHREAD_PROCESS_SHARED);
@@ -5920,11 +6175,13 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
 
     // Round 15: a GPU worker sets up its own device now -- the tuner's
     // record and squaring kernel, its share of --device, and one worker at
-    // a time (the GPU's turn), so each memory check sees the others' use.
-    if (fork_dev && g_worker) {
-        if (gpu_turns) g_gpu_mtx = &WS->gpu;
+    // a time (the GPU's turn).  Round 16: so does the process itself when
+    // --workers auto settled on one (the device was tuned in a child).
+    if (fork_dev && (g_worker || workers == 1)) {
+        if (WS) g_gpu_mtx = &WS->gpu;    // set-up: one worker at a time
+        const int wk = g_worker ? g_worker : 1;
         const int dv = devs.empty() ? -1
-                                    : devs[(size_t)(g_worker - 1) % devs.size()];
+                                    : devs[(size_t)(wk - 1) % devs.size()];
         size_t di = 0;
         while (di + 1 < dtune.size() && dtune[di].dev != dv) di++;
         const DevTune &dt = dtune[di];
@@ -5937,11 +6194,16 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             if (gpu_gcd) PL.gcd_hook_init(G, gcd_min_bits_opt);
             PL.apply(dt.T);
             m = fit_m(G, dt.m, wtag.c_str());
-            if (m < 0) { fflush(nullptr); _exit(4); }
+            if (m < 0) {
+                fflush(nullptr);
+                if (g_worker) _exit(4);
+                exit(1);                     // (the lock file goes at exit)
+            }
             G.set_m(m);
             P.tune = dt.T;
             PL.mem_report(G, P, gpu_gcd, wtag.c_str());
         }
+        if (!gpu_turns) g_gpu_mtx = nullptr;   // --no-gpu-turns: scans at will
     }
     g_wd_who = wtag.c_str();             // (wtag lives to the end)
     watchdog_start();

@@ -1,0 +1,64 @@
+$ cat l1.txt
+588
+
+
+$ time ./tsfactor_gpu_r15 136279841 l1.txt -u 55 --maxd 30000 --workers 1         --sq-kernel k2 --fft 3,3 --m 42 --no-ckpt -v --out r15 | grep -E 'per term|took'
+tsfactor_gpu 1.2 (round 15, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to r15.ec.log
+1 survivors from l1.txt
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.000 ms, t_mul 0.0 ms)
+GPU memory (fixed at startup, independent of q/depth): h-tables 1365 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5311 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+Exponentiation took 0.753579
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   gcd 56..433 took 17.385972
+   squares/products took 11.5 (wct 11.5), per term 0.010 (wct 0.010)
+   gcd 434..1609 took 17.274999  ** HIT **
+CanZass took 0.003957, total degree 2865, small degree 486
+error checking: 37 blocks and 8 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 2 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
+
+real    0m52.018s
+user    1m10.572s
+sys     0m13.854s
+
+
+$ time ./tsfactor_gpu 136279841 l1.txt -u 55 --maxd 30000 --workers 1 \
+        --sq-kernel k2 --fft 3,3 --m 42 --no-ckpt -v --out r16 | grep -E 'per term|took'
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to r16.ec.log
+1 survivors from l1.txt
+GPU squaring kernel: k2 (--sq-kernel)
+tuning: pinned on the command line: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.000 ms, t_mul 0.0 ms)
+GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5979 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+Exponentiation took 0.741726
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   gcd 56..433 took 17.347057
+   squares/products took 11.4 (wct 11.4), per term 0.010 (wct 0.010)
+   gcd 434..1609 took 17.244856  ** HIT **
+CanZass took 0.004232, total degree 2865, small degree 486
+error checking: 37 blocks and 8 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 2 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
+
+real    0m51.789s
+user    1m10.814s
+sys     0m13.618s
+
+
+$ cat r15.results.txt r16.results.txt
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227

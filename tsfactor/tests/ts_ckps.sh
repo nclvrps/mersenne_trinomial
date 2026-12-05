@@ -23,7 +23,7 @@ bad()  { echo "  *** FAIL: $*"; fail=$((fail + 1)); }
 R=9689
 S=surv$R.txt
 [ -f "$S" ] || { echo "missing $S"; exit 2; }
-C="$R --skip 5 --maxd 2500 --ckpt-mins 0.002 --ckps-threshold 0"
+C="$R --skip 5 --maxd 2500 --ckpt-mins 0.002 --ckps-threshold 0 --workers 1"   # (one process: round 16)
 
 # reference results for the whole list; the three survivors whose least
 # factor is deepest (or none below maxd)

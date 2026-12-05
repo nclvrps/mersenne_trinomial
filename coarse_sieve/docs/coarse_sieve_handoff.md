@@ -388,6 +388,11 @@ consistent from 40 to 55.)
 - **The verdict:** at this scale the sieve's output is statistically indistinguishable from the heuristic: no excess, no deficit, no sign of missed or spurious factors.
 - **d=55:** 2,225,592 × (1 − e^(−1/55)) = 40,100 ± 200 factors expected, leaving ~2,185,500 survivors. Found: 39,911, leaving 2,185,681 (§0).
 
+**One law from the mid-range to the tail** (2026-12-04, from Gord's probdist files: the smallest-factor degree of every s for ten Mersenne exponents 3,021,377 … 74,207,281, 170 million trinomials; details in tsfactor's handoff, Round 16).
+- **The survival law.** S(k), the fraction with no factor of degree ≤ k, is C/(k + 1/2) within 0.2% from k = 24 to 4,096, and within the noise beyond, with C = 1.7784 ± 0.0005. That is 16/9 = 1.7778 within about one standard error.
+- **The rest follows.** The share with least degree d is p(d) = S(d − 1) − S(d) = C/(d² − 1/4) exactly. The hazard is p(d)/S(d − 1) = 1/(d + 1/2), which equals 1 − e^(−1/d) to O(1/d³). So the table above and the (16/9)/d² tail are the same law.
+- **Below d ≈ 24 no smooth formula fits.** The hazard swings degree by degree with the arithmetic of GF(2^d). For example, at d = 8 it is 25% below 1/(d + 1/2), and at d = 9 18% above. Some irreducibles can never divide a trinomial: x⁴ + x³ + x² + x + 1's roots have order 5, but 1 + β is a root of x⁴ + x³ + 1, of order 15.
+
 **How many primitive trinomials to expect.** For r = 136279841, a Mersenne exponent, irreducible and primitive are the same thing.
 - **The survivors are 3.17× what a random polynomial would give.** After d=54 they are 3.266% of all s ≤ r/2. A random polynomial would be free of factors of degree ≤ 54 with probability ∏_{k ≤ 54} (1 − 2^−k)^I(k) = 1.030%.
   - The excess comes from the small degrees: a trinomial is never divisible by x or x + 1, for instance.

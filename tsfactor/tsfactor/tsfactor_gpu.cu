@@ -88,7 +88,12 @@ Some code may have been inspired by:
 // 1.2 (round 15): --workers on the GPU (turns on the device, one tuning,
 // a memory check), --gpu-gcd off by default, the watchdog, an
 // interruptible table rebuild, TSFACTOR_ARGS gone.
-#define TSFACTOR_GPU_VERSION "1.2"
+// 1.3 (round 16): the h-table a ring of m+1 residues (half the memory),
+// --workers auto, the default on a GPU (3 if they leave 1 GB free, else 2
+// or 1), the workers' memory decided once by the tuner's measurement (WSL2
+// hides the other workers from each one's own figure), "(s = ...)" on the
+// -v "Current q" lines of workers.
+#define TSFACTOR_GPU_VERSION "1.3"
 #include "ts_cpu.h"     // the CPU backend: checked against TsGPU by --selftest
 
 // ---------------------------------------------------------------------------
@@ -96,16 +101,18 @@ Some code may have been inspired by:
 // thread from reads only -> race-free and exact under the sequential
 // CPU emulation harness)
 
-// C[w] = XOR_j (h_j << (m-1-j))[w], h_j = hbase + j*nw, for w < nwc.
+// C[w] = XOR_j (h_j << (m-1-j))[w], for w < nwc, h_j the table's slot j
+// (round 16: H + ((hb + j) % np) * hs -- TsGPU's ring, see dH).
 // Word w of (v << sh): (v[w] << sh) | (v[w-1] >> (64-sh)); v[i>=nw]=0.
-__global__ void k_horner_fused(const u64 *hbase, size_t nw, int m,
-                               u64 *C, size_t nwc) {
+__global__ void k_horner_fused(const u64 *H, int hb, int np, size_t hs,
+                               size_t nw, int m, u64 *C, size_t nwc) {
     size_t w = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
     size_t stride = (size_t)gridDim.x * blockDim.x;
     for (; w < nwc; w += stride) {
         u64 acc = 0;
-        for (int j = 0; j < m; j++) {
-            const u64 *h = hbase + (size_t)j * nw;
+        int p = hb;                       // slot j's position, no division
+        for (int j = 0; j < m; j++, p = (p + 1 == np) ? 0 : p + 1) {
+            const u64 *h = H + (size_t)p * hs;
             unsigned sh = (unsigned)(m - 1 - j);
             u64 a = (w < nw) ? h[w] : 0;
             u64 b = (w >= 1 && w - 1 < nw) ? h[w - 1] : 0;
@@ -189,8 +196,17 @@ struct TsGPU : TsDev {
     int fftm = 0;
     CantorBasis Bb;
     CudaFFT F;
-    u64 *dH[2] = {nullptr, nullptr};   // ping-pong, m*nw words each
-    int hcur = 0;
+    // Round 16: the h-table is a ring of m+1 residues instead of a
+    // ping-pong pair of m each.  Slot j lives at position (hb + j) % (m+1),
+    // the spare at (hb + m) % (m+1).  A Frobenius step squares slot m-1
+    // into the spare, slot m-2 into the place slot m-1 left, ..., slot 0
+    // into slot 1's, and moves hb on by one: the same squarings in half
+    // the memory (731 MB instead of 1430 at m = 44, r = 136279841).
+    // Positions are hs = nw + TRSQ_PAD words apart, so the words a squaring
+    // reads past the end of its input are never ones it writes.
+    u64 *dH = nullptr;         // (m+1) * hs words
+    int hb = 0;                // the position of slot 0
+    size_t hs = 0;             // words from one position to the next
     u64 *dHold = nullptr;      // fineDDF snapshot (allocated on demand)
     u64 *dA = nullptr;         // interval accumulator, nw
     u64 *dC = nullptr;         // block polynomial, nw+1 (Horner headroom)
@@ -308,17 +324,19 @@ struct TsGPU : TsDev {
     void set_m(int m_) override {
         if (m_ < 2 || m_ > 64) { fprintf(stderr, "need 2 <= m <= 64\n"); exit(1); }
         if (m == m_) return;
-        for (int i = 0; i < 2; i++)
-            if (dH[i]) { cudaFree(dH[i]); dH[i] = nullptr; }
+        if (dH) { cudaFree(dH); dH = nullptr; }
         if (dHold) { cudaFree(dHold); dHold = nullptr; }   // sized for old m
         m = m_;
-        hcur = 0;
+        hb = 0;
+        hs = nw + TRSQ_PAD;
         nwc = bits_to_words(r + (u64)m - 1);
-        dalloc(&dH[0], (size_t)m * nw);
-        dalloc(&dH[1], (size_t)m * nw);
+        dalloc(&dH, (size_t)(m + 1) * hs);
     }
     void need_hold() override {
         if (!dHold) dalloc(&dHold, (size_t)m * nw);
+    }
+    void drop_hold() override {
+        if (dHold) { cudaFree(dHold); dHold = nullptr; }
     }
     void set_s(u64 s_) override {
         if (!(s_ >= 1 && 2 * s_ < r)) {
@@ -329,8 +347,8 @@ struct TsGPU : TsDev {
         TP = trsq_params(r, s);
     }
     void fini() override {
-        for (int i = 0; i < 2; i++) if (dH[i]) cudaFree(dH[i]);
-        dH[0] = dH[1] = nullptr;
+        if (dH) cudaFree(dH);
+        dH = nullptr;
         if (dHold) cudaFree(dHold);
         dHold = nullptr;
         cudaFree(dA); cudaFree(dC); cudaFree(dTmp);
@@ -346,8 +364,7 @@ struct TsGPU : TsDev {
         F.fini();
         m = 0;
     }
-    u64 *hslot(int j) { return dH[hcur] + (size_t)j * nw; }
-    u64 *hslot_o(int j) { return dH[1 - hcur] + (size_t)j * nw; }
+    u64 *hslot(int j) { return dH + (size_t)((hb + j) % (m + 1)) * hs; }
 
     // dst <- src^2 mod T (src != dst, both nw words, bits >= r zero)
     void square_slot(const u64 *src, u64 *dst) {
@@ -367,17 +384,19 @@ struct TsGPU : TsDev {
                                              r + s - 1);
         }
     }
-    // one Frobenius step of the whole h-table: all m slots squared once
+    // one Frobenius step of the whole h-table: all m slots squared once,
+    // from the top down, each into the place above it (slot m: the spare)
     void square_all_step() override {
-        for (int j = 0; j < m; j++)
-            square_slot(hslot(j), hslot_o(j));
-        hcur = 1 - hcur;
+        for (int j = m - 1; j >= 0; j--)
+            square_slot(hslot(j), hslot(j + 1));
+        hb = (hb + 1) % (m + 1);
     }
     // C <- x^m + sum_j h[j] x^(m-1-j)  (reduced mod T)
     void horner_C() override {
         int blocks, threads;
         CudaFFT::launch_dims(nwc, blocks, threads);
-        k_horner_fused<<<blocks, threads>>>(dH[hcur], nw, m, dC, nwc);
+        k_horner_fused<<<blocks, threads>>>(dH, hb, m + 1, hs, nw, m, dC,
+                                            nwc);
         k_horner_tail<<<1, 1>>>(dC, r, s, m,
                                 ec_on ? ecOut + ECO_FIRED : nullptr);
     }
@@ -445,13 +464,15 @@ struct TsGPU : TsDev {
         k_ec_flip_bit<<<1, 1>>>(buf, bit);
         ec_inject_note(site, bit);
     }
-    void inject_tab(u64 *base, int site) {
-        int j = (int)ec_inject_rnd((u64)m);
-        inject(base + (size_t)j * nw, r, site);
-    }
     void inject_C(int site) override { inject(dC, r, site); }
-    void inject_h(int site) override { inject_tab(dH[hcur], site); }
-    void inject_hold(int site) override { inject_tab(dHold, site); }
+    void inject_h(int site) override {
+        int j = (int)ec_inject_rnd((u64)m);
+        inject(hslot(j), r, site);
+    }
+    void inject_hold(int site) override {
+        int j = (int)ec_inject_rnd((u64)m);
+        inject(dHold + (size_t)j * nw, r, site);
+    }
     // fold of src[0..n) -> ecOut[off .. off+EC_NF)
     void ec_fold_dev(const u64 *src, size_t n, size_t off) {
         unsigned nb = ec_nblk_for(n);
@@ -462,19 +483,23 @@ struct TsGPU : TsDev {
         CUCHK(cudaMemcpy(dst, ecOut + off, n * sizeof(u64),
                          cudaMemcpyDeviceToHost));
     }
-    // fold of a whole h-table (m*nw words taken as one polynomial)
-    void ec_table_fold(const u64 *base, EcFold &f) {
-        ec_fold_dev(base, (size_t)m * nw, ECO_TAB);
+    // fold of a whole h-table (m*nw words taken as one polynomial, in slot
+    // order; slot j at H + ((hb_ + j) % np) * hs_)
+    void ec_table_fold(const u64 *H, int hb_, int np, size_t hs_, EcFold &f) {
+        unsigned nb = ec_nblk_for((size_t)m * nw);
+        k_ec_fold_tab<<<nb, EC_NF>>>(H, hb_, np, hs_, nw, m, ecPart);
+        k_ec_combine<<<1, EC_NF>>>(ecPart, nb, 1, ecOut + ECO_TAB);
         ec_read(ECO_TAB, EC_NF, f.w);
     }
-    void table_fold(EcFold &f) override { ec_table_fold(dH[hcur], f); }
-    void hold_fold(EcFold &f) override { ec_table_fold(dHold, f); }
+    void table_fold(EcFold &f) override { ec_table_fold(dH, hb, m + 1, hs, f); }
+    void hold_fold(EcFold &f) override { ec_table_fold(dHold, 0, m, nw, f); }
     // per block, before the Horner build: D ^= S_z and the fold of the
     // unreduced Horner sum, in one pass over the table
     void ec_block_pre() override {
         double t0 = ec_tic();
         unsigned nb = ec_nblk_for(nwc);
-        k_ec_block_pass<<<nb, EC_NF>>>(dH[hcur], nw, m, ecD, nwc, ecPart);
+        k_ec_block_pass<<<nb, EC_NF>>>(dH, hb, m + 1, hs, nw, m, ecD, nwc,
+                                       ecPart);
         k_ec_combine<<<1, EC_NF>>>(ecPart, nb, 1, ecOut + ECO_CU);
         ec_toc(t0, g_ecs.t_block);
     }
@@ -504,7 +529,7 @@ struct TsGPU : TsDev {
     void ec_chain_reset() override {
         int blocks, threads;
         CudaFFT::launch_dims(nw, blocks, threads);
-        k_ec_digest<<<blocks, threads>>>(dH[hcur], nw, m, ecS0);
+        k_ec_digest<<<blocks, threads>>>(dH, hb, m + 1, hs, nw, m, ecS0);
         k_set_zero<<<blocks, threads>>>(ecD, nw);
         ec_w = 0;
     }
@@ -517,7 +542,7 @@ struct TsGPU : TsDev {
         double t0 = ec_tic();
         int blocks, threads;
         CudaFFT::launch_dims(nw, blocks, threads);
-        k_ec_digest<<<blocks, threads>>>(dH[hcur], nw, m, ecX);
+        k_ec_digest<<<blocks, threads>>>(dH, hb, m + 1, hs, nw, m, ecX);
         const u64 *sig = ecD;
         if (ec_w > 0) {
             u64 *dst = ecY;
@@ -620,10 +645,6 @@ struct TsGPU : TsDev {
         }
     }
 
-    void copy_h(u64 *dst_base, const u64 *src_base) {
-        CUCHK(cudaMemcpy(dst_base, src_base, (size_t)m * nw * sizeof(u64),
-                         cudaMemcpyDeviceToDevice));
-    }
     // ---- round 14: rebuild registers and the table from y ----
     void rb_ensure() {
         if (rbSpare) return;
@@ -720,18 +741,28 @@ struct TsGPU : TsDev {
         }
     }
 
-    void hold_save() override { copy_h(dHold, dH[hcur]); }
-    void hold_restore() override { copy_h(dH[hcur], dHold); }
+    // the table slot by slot to and from a plain one (the hold table, a
+    // host copy: m consecutive slots of nw words)
+    void hold_save() override {
+        for (int j = 0; j < m; j++)
+            CUCHK(cudaMemcpy(dHold + (size_t)j * nw, hslot(j),
+                             nw * sizeof(u64), cudaMemcpyDeviceToDevice));
+    }
+    void hold_restore() override {
+        for (int j = 0; j < m; j++)
+            CUCHK(cudaMemcpy(hslot(j), dHold + (size_t)j * nw,
+                             nw * sizeof(u64), cudaMemcpyDeviceToDevice));
+    }
     void h_to_host(std::vector<u64> &out) override {
         out.resize((size_t)m * nw);
-        CUCHK(cudaMemcpy(out.data(), dH[hcur],
-                         (size_t)m * nw * sizeof(u64),
-                         cudaMemcpyDeviceToHost));
+        for (int j = 0; j < m; j++)
+            CUCHK(cudaMemcpy(out.data() + (size_t)j * nw, hslot(j),
+                             nw * sizeof(u64), cudaMemcpyDeviceToHost));
     }
     void h_from_host(const std::vector<u64> &in) override {
-        CUCHK(cudaMemcpy(dH[hcur], in.data(),
-                         (size_t)m * nw * sizeof(u64),
-                         cudaMemcpyHostToDevice));
+        for (int j = 0; j < m; j++)
+            CUCHK(cudaMemcpy(hslot(j), in.data() + (size_t)j * nw,
+                             nw * sizeof(u64), cudaMemcpyHostToDevice));
     }
     void A_to_host(std::vector<u64> &out) override {
         out.resize(nw);
@@ -1369,7 +1400,7 @@ static int gpu_bench(u64 r, u64 s) {
     G.set_s(s);
     std::vector<u64> a = st_res(r);
     CUCHK(cudaMemcpy(G.dA, a.data(), G.nw * 8, cudaMemcpyHostToDevice));
-    CUCHK(cudaMemcpy(G.dH[0], a.data(), G.nw * 8, cudaMemcpyHostToDevice));
+    CUCHK(cudaMemcpy(G.hslot(0), a.data(), G.nw * 8, cudaMemcpyHostToDevice));
     auto timeit = [&](const char *nm, int reps, auto fn) -> double {
         fn();                                   // warm-up
         CUCHK(cudaDeviceSynchronize());
@@ -1543,9 +1574,31 @@ struct GpuPlatform : TsPlatform {
     bool mem_info(size_t &f, size_t &t) override {
         return cudaMemGetInfo(&f, &t) == cudaSuccess;
     }
-    size_t table_bytes_per_m(TsDev &Gd) override {   // dH[0] + dH[1]
-        return 2 * static_cast<TsGPU &>(Gd).nw * sizeof(u64);
+    size_t table_bytes_per_m(TsDev &Gd) override {   // one ring position
+        return (static_cast<TsGPU &>(Gd).nw + TRSQ_PAD) * sizeof(u64);
     }
+    // round 16: the rest of a process's device memory, as mem_report
+    // itemises it (the workers' budget in ts_main)
+    static double fft_mb(TsGPU &G) { return 3.0 * G.F.n * 8 / 1048576; }
+    static double scr_mb(TsGPU &G) {
+        return (4.0 * G.nw + 2.0 * G.nw2 + G.nw) * 8 / 1048576;
+    }
+    static double ec_mb(TsGPU &G) { return g_ec.on ? 5.0 * G.nw * 8 / 1048576 : 0; }
+    static double hook_mb(TsGPU &G) { return 4.5 * G.F.n * 8 / 1048576; }
+    // (all but the h-table, which is m + 1 positions of table_bytes_per_m)
+    size_t fixed_bytes(TsDev &Gd, bool gpu_gcd) override {
+        TsGPU &G = static_cast<TsGPU &>(Gd);
+        double mb = fft_mb(G) + scr_mb(G) + ec_mb(G) +
+                    (gpu_gcd ? hook_mb(G) : 0);
+        return (size_t)(mb * 1048576);
+    }
+    // --workers left out: automatic on a GPU; one process under the CUDA
+    // emulation, whose "GPU" is this CPU (and whose tests expect one)
+#ifdef TRSQ_EMUL
+    bool auto_workers() const override { return false; }
+#else
+    bool auto_workers() const override { return true; }
+#endif
     bool parse_opt(const std::string &a, int &i, int argc,
                    char **argv) override {
         auto need = [&](const char *o) -> const char * {
@@ -1725,19 +1778,21 @@ struct GpuPlatform : TsPlatform {
                     const char *who) override {
         TsGPU &G = static_cast<TsGPU &>(Gd);
         double mb = 1.0 / (1024 * 1024);
-        double htab = 2.0 * G.m * G.nw * 8 * mb;
-        double fft = (2.0 * G.F.n + G.F.n) * 8 * mb;   // dFA+dFB+twiddles
-        double scr = (4.0 * G.nw + 2.0 * G.nw2 + G.nw) * 8 * mb;
-        double ecm = g_ec.on ? 5.0 * G.nw * 8 * mb : 0;
+        double htab = ((G.m + 1.0) * G.hs + TRSQ_PAD) * 8 * mb;   // the ring
         size_t fr = 0, tot = 0;
-        char fb[96] = "";
-        if (cudaMemGetInfo(&fr, &tot) == cudaSuccess)    // round 15
+        char fb[96] = "", hb[48] = "";
+        // round 15 printed what the driver says is still free; round 16
+        // only for one process: under WSL2 a worker's figure need not
+        // count the other workers (Gord's R11 step 3), and the workers'
+        // parent prints the budget they were given instead
+        if (!*who && cudaMemGetInfo(&fr, &tot) == cudaSuccess)
             snprintf(fb, sizeof fb, "; %.0f of %.0f MB still free",
                      fr * mb, tot * mb);
+        if (gpu_gcd) snprintf(hb, sizeof hb, ", gcd hook %.0f MB", hook_mb(G));
         fprintf(stderr, "%sGPU memory (fixed at startup, independent of "
-                "q/depth): h-tables %.0f MB, FFT %.0f MB, scratch %.0f MB, "
-                "error checking %.0f MB%s%s\n", who, htab, fft, scr, ecm,
-                gpu_gcd ? ", +gcd hook ~610 MB" : "", fb);
+                "q/depth): h-table %.0f MB, FFT %.0f MB, scratch %.0f MB, "
+                "error checking %.0f MB%s%s\n", who, htab, fft_mb(G),
+                scr_mb(G), ec_mb(G), hb, fb);
         double snap = (double)G.m * G.nw * 8 * mb;
         fprintf(stderr, "%shost memory: h-table copies %.0f MB each, up to 3 "
                 "at a time%s\n", who, snap,

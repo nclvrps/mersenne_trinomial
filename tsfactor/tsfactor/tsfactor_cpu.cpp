@@ -41,7 +41,9 @@ Some code may have been inspired by:
 // lines of any length.
 // 1.2 (round 15): the watchdog, an interruptible table rebuild,
 // TSFACTOR_ARGS gone (the same driver as tsfactor_gpu 1.2).
-#define TSFACTOR_CPU_VERSION "1.2"
+// 1.3 (round 16): "(s = ...)" on the -v "Current q" lines of --workers,
+// --workers auto (1 here), the fine-DDF hold table freed after use.
+#define TSFACTOR_CPU_VERSION "1.3"
 #include "ts_cpu.h"
 
 static int g_cpu_threads = 1;

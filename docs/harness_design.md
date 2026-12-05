@@ -362,7 +362,7 @@ With round 13:
 | group remnants by degree for `--skip` | per-line degrees; no `-u` needed |
 | `--range` | `--range` |
 | feed the GPU stage as the CPU stage proceeds | `--stdin-timeout` on a followed file, or rerun |
-| (new) keep the GPU busy during gcds | `tsfactor_gpu … --workers 2` (round 15: turns on the GPU) |
+| (new) keep the GPU busy during gcds | `tsfactor_gpu … --workers N` (round 15: turns on the GPU; round 16: the default, 3 if they leave 1 GB of the card free) |
 
 This is fully compatible with the database design: the database's state
 would be built from these same files. So the database stays an optional
@@ -393,6 +393,10 @@ k·S(k), where S(k) is the fraction with no factor of degree ≤ k, pooled:
 * **The law is the same for every class.** k·S(k) rises from 4/3 at k = 2
   to about 16/9 = 1.778 from k ≈ 32 on, within the statistical noise. That
   noise grows with k, because few trinomials survive.
+  * Round 16, from Gord's probdist files (170 million trinomials, r ≥
+    3,021,377): the slow rise of k·S(k) is a half.  (k + 1/2)·S(k) is flat
+    at C = 1.778 from k ≈ 24 on, so p(d) = C/(d² − 1/4) (tsfactor's
+    handoff, Round 16).
 * **Whether 2^r − 1 is prime plays no part.** That is as expected: the
   degrees of the factors depend on the orders of x modulo them, which have
   nothing to do with 2^r − 1.

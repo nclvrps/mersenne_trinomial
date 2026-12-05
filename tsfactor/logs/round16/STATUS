@@ -1,0 +1,10 @@
+selftest_cpu 0
+selftest_gpu_emul 0
+regress_cpu 0
+regress_gpu_emul 0
+ckpt10_cpu_to_gpu_emul 0
+ckpt10_gpu_emul_to_cpu 0
+lines_cpu 0
+lines_gpu_emul 0
+ckps_cpu_to_gpu_emul 0
+ckps_gpu_emul_to_cpu 0

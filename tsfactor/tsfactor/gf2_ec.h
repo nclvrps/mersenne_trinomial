@@ -276,15 +276,20 @@ __global__ void k_ec_combine(const u64 *part, unsigned nblk, unsigned nseg,
 // independently of k_horner_fused (different kernel, different
 // thread-to-word mapping), so a fault in either is exposed when the
 // product check compares phi(A*C) with phi(A) * phi(C predicted).
-__global__ void k_ec_block_pass(const u64 *hbase, size_t nw, int m, u64 *D,
-                                size_t nwc, u64 *part) {
+// (Round 16: slot j of the table is H + ((hb + j) % np) * hs, so that
+// tsfactor's ring of m+1 residues needs no copying; a plain table of m
+// consecutive slots is hb = 0, np = m, hs = nw.)
+__global__ void k_ec_block_pass(const u64 *H, int hb, int np, size_t hs,
+                                size_t nw, int m, u64 *D, size_t nwc,
+                                u64 *part) {
     const size_t t = threadIdx.x;
     const size_t step = (size_t)gridDim.x * EC_NF;
     u64 acc = 0;
     for (size_t w = (size_t)blockIdx.x * EC_NF + t; w < nwc; w += step) {
         u64 x = 0, cu = 0;
-        for (int j = 0; j < m; j++) {
-            const u64 *h = hbase + (size_t)j * nw;
+        int p = hb;                       // slot j's position, no division
+        for (int j = 0; j < m; j++, p = (p + 1 == np) ? 0 : p + 1) {
+            const u64 *h = H + (size_t)p * hs;
             unsigned sh = (unsigned)(m - 1 - j);
             u64 a = (w < nw) ? h[w] : 0;
             u64 b = (w >= 1 && w - 1 < nw) ? h[w - 1] : 0;
@@ -297,15 +302,40 @@ __global__ void k_ec_block_pass(const u64 *hbase, size_t nw, int m, u64 *D,
     part[(size_t)blockIdx.x * EC_NF + t] = acc;
 }
 
-// out[w] = XOR_j h[j][w]   (the digest S, full width)
-__global__ void k_ec_digest(const u64 *hbase, size_t nw, int m, u64 *out) {
+// out[w] = XOR_j h[j][w]   (the digest S, full width; slots as above)
+__global__ void k_ec_digest(const u64 *H, int hb, int np, size_t hs,
+                            size_t nw, int m, u64 *out) {
     size_t w = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
     size_t stride = (size_t)gridDim.x * blockDim.x;
     for (; w < nw; w += stride) {
         u64 x = 0;
-        for (int j = 0; j < m; j++) x ^= hbase[(size_t)j * nw + w];
+        int p = hb;
+        for (int j = 0; j < m; j++, p = (p + 1 == np) ? 0 : p + 1)
+            x ^= H[(size_t)p * hs + w];
         out[w] = x;
     }
+}
+
+// Round 16: the fold of a whole table taken as one polynomial of m*nw
+// words in slot order (word g = j*nw + w), slots as above.  The same
+// partition of g as k_ec_fold_part, so the result equals the fold of the
+// table's host copy.
+__global__ void k_ec_fold_tab(const u64 *H, int hb, int np, size_t hs,
+                              size_t nw, int m, u64 *part) {
+    const size_t t = threadIdx.x;
+    const size_t step = (size_t)gridDim.x * EC_NF;
+    const size_t n = (size_t)m * nw;
+    u64 acc = 0;
+    size_t g = (size_t)blockIdx.x * EC_NF + t;
+    const size_t j = g / nw;              // g = j*nw + w, kept in step:
+    size_t w = g - j * nw;                // one division per thread
+    int p = (int)((hb + j) % (size_t)np); // slot j's position
+    for (; g < n; g += step) {
+        acc ^= H[(size_t)p * hs + w];
+        w += step;
+        while (w >= nw) { w -= nw; if (++p == np) p = 0; }
+    }
+    part[(size_t)blockIdx.x * EC_NF + t] = acc;
 }
 
 // *flag = 1 if (a ^ b ^ c ^ d) is nonzero anywhere.  Every writer stores

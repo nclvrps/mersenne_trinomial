@@ -38,11 +38,12 @@ cudaFuncSetAttribute(F, cudaFuncAttribute, int) { return 0; }
 #define __launch_bounds__(...)
 // test hooks: EMUL_NDEV=n pretends to have n devices (all the same host
 // memory); EMUL_FREE_MB=m reports m MB free (default 64 GB) so the
-// memory-dependent paths (coarse_sieve buckets / logs tables) can be hit
+// memory-dependent paths (coarse_sieve buckets / logs tables) can be hit;
+// EMUL_TOTAL_MB=t reports a card of t MB (default: the free amount)
 static inline cudaError_t cudaGetDeviceCount(int* n) { *n = getenv("EMUL_NDEV") ? atoi(getenv("EMUL_NDEV")) : 1; return 0; }
 static inline cudaError_t cudaMemGetInfo(size_t* f, size_t* t) {
     size_t m = getenv("EMUL_FREE_MB") ? (size_t)atol(getenv("EMUL_FREE_MB")) << 20 : (size_t)64 << 30;
-    *f = m; *t = m; return 0; }
+    *f = m; *t = getenv("EMUL_TOTAL_MB") ? (size_t)atol(getenv("EMUL_TOTAL_MB")) << 20 : m; return 0; }
 // launches run to completion synchronously, so streams and events are
 // always complete
 static inline cudaError_t cudaStreamQuery(int) { return 0; }

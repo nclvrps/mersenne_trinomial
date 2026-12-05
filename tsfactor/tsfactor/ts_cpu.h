@@ -869,6 +869,10 @@ struct TsCPU : TsDev {
     void need_hold() override {
         if (!holdbuf) holdbuf = tc_alloc((size_t)m * stride);
     }
+    void drop_hold() override {
+        free(holdbuf);
+        holdbuf = nullptr;
+    }
     void hold_save() override {
         for (int j = 0; j < m; j++)
             memcpy(holdbuf + (size_t)j * stride, slot[j], stride * sizeof(u64));

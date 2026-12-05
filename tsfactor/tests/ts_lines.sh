@@ -4,8 +4,9 @@
 #   say what is known (s, s u, s uD, result lines); -u D for the lines
 #   without a degree; several lists; --range; --intervals; stream mode
 #   (--stdin-timeout); --workers (round 15: on the GPU build too, with
-#   its turns, --device lists and the memory check); lines of any length
-#   (round 14).  See parse_sline and ts_main in ts_core.h.
+#   its turns, --device lists and the memory check; round 16: --workers
+#   auto, the memory budget, the "(s = ...)" tag of -v); lines of any
+#   length (round 14).  See parse_sline and ts_main in ts_core.h.
 #
 #   ./ts_lines.sh TSFACTOR        (tsfactor_cpu or tsfactor_gpu)
 #
@@ -25,7 +26,7 @@ first_iv() {   # first "Interval" line printed for s=$2 in the -v output $1
 R=4423
 S=surv$R.txt
 [ -f "$S" ] || { echo "missing $S"; exit 2; }
-C="$R --no-ckpt --gcd-threads 2"
+C="$R --no-ckpt --gcd-threads 2 --workers 1"   # one process unless a test says otherwise (round 16)
 D=60
 
 # the reference: every survivor scanned to the end
@@ -181,8 +182,42 @@ if "$T" --version | grep -q "CUDA emulation"; then
   EMUL_FREE_MB=100 "$T" $C $S -u 5 --out $W/wm1 > /dev/null 2> $W/wm1.err; rc=$?
   [ $rc = 1 ] && grep -q "not enough GPU memory" $W/wm1.err || bad "memory check (one process): rc=$rc"
   EMUL_FREE_MB=100 "$T" $C $S -u 5 --workers 2 --out $W/wm2 > /dev/null 2> $W/wm2.err; rc=$?
-  [ $rc = 1 ] && grep -q "no worker could set up its GPU" $W/wm2.err || bad "memory check (workers): rc=$rc"
+  [ $rc = 1 ] && grep -q "do not fit in the GPU's memory" $W/wm2.err || bad "memory check (workers): rc=$rc"
   note "not enough GPU memory (EMUL_FREE_MB=100): refused, by one process and by --workers"
+  # round 16: the workers' budget, decided once from the tuner's measure
+  # (each worker ~384 MB of CUDA context here; 256 MB kept free): 1100 MB
+  # hold 2 workers, not 4 -- refused, naming what fits
+  EMUL_FREE_MB=1100 "$T" $C $S -u 5 --workers 4 --out $W/wb4 > /dev/null 2> $W/wb4.err; rc=$?
+  [ $rc = 1 ] && grep -q "4 workers do not fit" $W/wb4.err && grep -q -- "--workers 2 fits" $W/wb4.err \
+    || bad "--workers 4 in 1100 MB: rc=$rc $(head -c 300 $W/wb4.err)"
+  # --workers auto: 3 if they leave 1 GB free, else 2, else 1 (at r = 4423
+  # a worker is its context, ~384 MB), and no more than there are survivors
+  EMUL_TOTAL_MB=8192 EMUL_FREE_MB=8000 "$T" $C $S -u 5 --workers auto --out $W/wa3 > /dev/null 2> $W/wa3.err; rc=$?
+  cmp -s <(sort -n $W/wa3.results.txt) $W/ref.sorted && [ $rc = 0 ] &&
+    grep -q "^workers: 3 (automatic; " $W/wa3.err &&
+    grep -q "done (3 workers)" $W/wa3.err || bad "--workers auto, 8000 MB free: rc=$rc $(grep '^workers' $W/wa3.err)"
+  EMUL_TOTAL_MB=16384 EMUL_FREE_MB=1500 "$T" $C $S -u 5 --workers auto --range 0-1000 --out $W/wa2 > /dev/null 2> $W/wa2.err
+  grep -q "^workers: 2 (automatic: 3 would leave less than 1 GB" $W/wa2.err || bad "--workers auto, 1500 MB free: $(grep '^workers' $W/wa2.err)"
+  EMUL_TOTAL_MB=16384 EMUL_FREE_MB=500 "$T" $C $S -u 5 --workers auto --range 0-1000 --out $W/wa1 > /dev/null 2> $W/wa1.err; rc=$?
+  [ $rc = 0 ] && grep -q "^workers: 1 (automatic: 2 would not fit" $W/wa1.err || bad "--workers auto, 500 MB free: rc=$rc $(grep '^workers' $W/wa1.err)"
+  awk 'NR == 1' $S > $W/one.txt
+  EMUL_TOTAL_MB=8192 EMUL_FREE_MB=8000 "$T" $C $W/one.txt -u 5 --workers auto --out $W/wa0 > /dev/null 2> $W/wa0.err; rc=$?
+  [ $rc = 0 ] && grep -q "^workers: 1 (automatic: 1 survivor to do)" $W/wa0.err && ! grep -q "^worker 1:" $W/wa0.err &&
+    [ "$(cat $W/wa0.results.txt)" = "$(grep -E "^$(cat $W/one.txt) " $W/ref.sorted)" ] || bad "--workers auto, one survivor: rc=$rc"
+  note "the workers' budget: 4 refused in 1100 MB (2 fit); auto: 3 with 1 GB to spare, else 2, else 1 (in-process); 1 for one survivor"
+fi
+# round 16: -v with --workers tags each "Current q" line with its s (the
+# workers' lines interleave); one process does not
+"$T" $C $S -u 5 --range 0-300 --workers 2 -v --out $W/vt > $W/vt.out 2> /dev/null
+"$T" $C $S -u 5 --range 0-300 -v --out $W/v1 > $W/v1.out 2> /dev/null
+nq=$(grep -c '^Current q ' $W/vt.out); nqs=$(grep -c -E '^Current q [0-9]+     \(s = [0-9]+\)$' $W/vt.out)
+[ "$nq" -gt 0 ] && [ "$nq" = "$nqs" ] && ! grep -q '(s = ' $W/v1.out || bad "-v tags: $nq Current q lines, $nqs tagged"
+note "-v: with --workers every \"Current q\" line carries \"(s = ...)\" ($nq lines); without, none"
+# tsfactor_cpu (and the emulation) without --workers: one process; --workers auto in tsfactor_cpu: one too
+if "$T" --version | grep -q "CPU build"; then
+  "$T" $C $S -u 5 --range 0-300 --workers auto --out $W/wcpu > /dev/null 2> $W/wcpu.err; rc=$?
+  [ $rc = 0 ] && ! grep -q "^worker 1:" $W/wcpu.err || bad "tsfactor_cpu --workers auto: rc=$rc"
+  note "tsfactor_cpu --workers auto: one process"
 fi
 # an interrupted --workers run (Ctrl-C to the process group), then the rest
 R2=9689; S2=surv$R2.txt

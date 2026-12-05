@@ -1,0 +1,215 @@
+$ time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wa
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to wa.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.128 ms (fused 0.230, k4 0.131, k8 0.147; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.125 ms, t_mul 228.5 ms) (10.5 s)
+workers: 3 (automatic; --workers N to choose)
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+GPU memory: ~7505 of 8192 MB free; 3 workers at ~1694 MB each (h-table 699 MB at m=42, other buffers 611 MB, a CUDA context ~384 MB) leave ~2423 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4 workers=3
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 3: host memory: h-table copies 682 MB each, up to 3 at a time
+
+...
+
+5850 201 p3778...
+worker 1: GPU turns: waited 150 s in all for the GPU
+worker 1: error checking: 1566 blocks and 325 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 80 gcd(s) certified, 0 not certified
+worker 1: done: 70 found, 0 u
+5964 74 p446f...
+worker 3: GPU turns: waited 288 s in all for the GPU
+worker 3: error checking: 1288 blocks and 290 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 80 gcd(s) certified, 0 not certified
+worker 3: done: 69 found, 0 u
+5883 1814 p72cf...
+worker 2: GPU turns: waited 340 s in all for the GPU
+worker 2: error checking: 1141 blocks and 274 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 81 gcd(s) certified, 0 not certified
+worker 2: done: 72 found, 0 u
+done (3 workers): 211 found, 0 u
+
+real    47m54.587s
+user    194m14.820s
+sys     26m30.365s
+
+
+# nvidia-smi showed about 5533 MiB
+# 8192 - 5533 = 2659 MiB, compared to "leave ~2423 MB"
+
+
+
+
+$ time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 \
+           --workers 4 --out w4
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w4.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.126 ms (fused 0.228, k4 0.127, k8 0.143; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=44 (t_sq 0.120 ms, t_mul 228.2 ms) (10.4 s)
+GPU memory: ~7505 of 8192 MB free; 4 workers at ~1727 MB each (h-table 731 MB at m=44, other buffers 611 MB, a CUDA context ~384 MB) leave ~599 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=44 gcd-mt=3 workers=4
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 731 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 715 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 731 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 715 MB each, up to 3 at a time
+worker 4: GPU memory (fixed at startup, independent of q/depth): h-table 731 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 4: host memory: h-table copies 715 MB each, up to 3 at a time
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-table 731 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 3: host memory: h-table copies 715 MB each, up to 3 at a time
+
+...
+
+
+5837 461 p399d...
+worker 4: GPU turns: waited 167 s in all for the GPU
+worker 4: error checking: 1338 blocks and 252 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 58 gcd(s) certified, 0 not certified
+worker 4: done: 49 found, 0 u
+5850 201 p3778...
+worker 2: GPU turns: waited 297 s in all for the GPU
+worker 2: error checking: 973 blocks and 208 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 59 gcd(s) certified, 0 not certified
+worker 2: done: 52 found, 0 u
+5964 74 p446f...
+worker 3: GPU turns: waited 392 s in all for the GPU
+worker 3: error checking: 785 blocks and 185 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 59 gcd(s) certified, 0 not certified
+worker 3: done: 56 found, 0 u
+5883 1814 p72cf...
+worker 1: GPU turns: waited 355 s in all for the GPU
+worker 1: error checking: 872 blocks and 197 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 60 gcd(s) certified, 0 not certified
+worker 1: done: 54 found, 0 u
+done (4 workers): 211 found, 0 u
+
+real    43m20.172s
+user    197m39.992s
+sys     26m24.476s
+
+
+# nvidia-smi showed about 7016MiB
+# 8192 - 7016 = 1176 MiB, compared to "leave ~599 MB"
+
+
+
+
+$ time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000            --workers 2 --out w2
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w2.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.129 ms (fused 0.231, k4 0.131, k8 0.147; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.121 ms, t_mul 228.0 ms) (10.4 s)
+GPU memory: ~7505 of 8192 MB free; 2 workers at ~1694 MB each (h-table 699 MB at m=42, other buffers 611 MB, a CUDA context ~384 MB) leave ~4117 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4 workers=2
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+41 124 p11c8...
+65 56 p13f8...
+96 94 p68be...
+138 103 pbf92...
+198 59 pa8d2...
+215 114 p6c33...
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+216 62 p67d6...
+worker 1: GPU turns: waited 0 s in all for the GPU
+worker 1: error checking: 39 blocks and 14 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 4 gcd(s) certified, 0 not certified
+worker 1: interrupted: 4 found, 0 u; exiting
+264 66 p52a2...
+worker 2: GPU turns: waited 7 s in all for the GPU
+worker 2: error checking: 39 blocks and 14 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 4 gcd(s) certified, 0 not certified
+worker 2: interrupted: 4 found, 0 u; exiting
+interrupted (2 workers): 8 found, 0 u
+
+
+# nvidia-smi showed about 4205 MiB 
+# 8192 - 4205 = 3987 MiB, compared to "leave ~4117 MB"
+
+
+
+
+$ time ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000            --workers 1 --out w1
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w1.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.125 ms (fused 0.230, k4 0.127, k8 0.145; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 228.9 ms) (10.5 s)
+GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5979 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+41 124 p11c82a67cbf4783ec17dfa21bcdb8fc3
+65 56 p13f8b927cc964a7
+96 94 p68beaa99db49e829b5b74fc5
+138 103 pbf928ba88d5c1688997e20c681
+^Cerror checking: 43 blocks and 14 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 4 gcd(s) certified, 0 not certified
+interrupted: 4 found, 0 u; exiting
+
+
+# nvidia-smi showed about 2886 MiB
+# 8192 - 2886 = 5306 MiB, compared to "5979 of 8192 MB still free"
+
+
+
+
+$ ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 \
+           --workers 5 --out w5
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to w5.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.124 ms (fused 0.226, k4 0.128, k8 0.145; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 228.9 ms) (10.5 s)
+ERROR: 5 workers do not fit in the GPU's memory: ~7505 of 8192 MB are free, and at m=42 they need ~8840 MB: ~1694 MB each (h-table 699 MB, other buffers 611 MB, a CUDA context ~384 MB), and 370 MB kept free.
+       --workers 4 fits.  --m 24 would let 5 fit, ~18% slower per degree.
+       (Or close other programs that use the GPU.)
+
+
+
+
+$ ./tsfactor_gpu 136279841 l1.txt -u 55 --maxd 1000 --out one
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to one.ec.log
+1 survivors from l1.txt
+GPU squaring kernel: k2 0.125 ms (fused 0.227, k4 0.127, k8 0.143; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.5 ms) (10.5 s)
+workers: 1 (automatic: 1 survivor to do)
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=4
+GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5979 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+block size 35 instead of 42 for the scan 56..1000: 27 blocks end at 1000 = --maxd (m=42: at 1021)
+588 486 p548c...
+error checking: 27 blocks and 7 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 2 gcd(s) certified, 0 not certified
+done: 1 found, 0 u

@@ -1,0 +1,34 @@
+# Round 16 resumes round-15 checkpoints (round 15 = origin/main 293a7fd, Gord's production binaries).
+# r = 9689, the three deepest survivors of tests/surv9689.txt; C = 9689 --skip 5 --maxd 2500 --gcd-threads 1 --ckpt-mins 0.002 --workers 1 --m 6
+# survivors: 105 170 188 ; reference results (round 16, uninterrupted):
+105 1847 p800be9784efe7e44e188b1effbb86a41d8199acadde5f0bde22e3b76eecbe50b9a4a351fa395d3ffa85550cf75c3279ad4bcb44561481f4bf5c824cd523624df2792c0296b6ec0e7727e5023bafc222b176aa613505a6f71f5549f75abac98d86b914efc345fa0b14470f1c0670b1b0e59f7ff31e7429130b7ee80d53a18be4bf2fdb2451a508a45bbfe5ac1138ded21f756973a733946f17189cf52ef051e40c506de00c102b7c96c535e6525d104a7ead83f57beb5d61f14cd72b7f2804b33bcc5a7c87dd3e5b4766fa4810dc4580a7156d8feb2fd5fb1fce44d169f267b7d9265776082b0fd
+170 1437 p221a33dd9be7c7ccffa4bb5bfb16d97afa0ec2efdedd2d73daa02b6f3f1d0630af6517bc1acf4c999fb691b2379106ca5e2ae83cdb241fcd7f4812b4e83864663d57781de171d762222623d51ad9588941b9d2f3b5501bf65c989bbc3e6f776559ad35d3dbd51cb495b62a592d3590b058b67725234cabf20d66fb4b44dd32eaaf5b7d0a328e4053609760be479e89c839a3265b1859a2831ba68cede9c3e0372bc5e46e295adfb82b14f6865e5735a70c103dfb
+188 1371 pbce69917150cfa9d1caa5e427e12382bd6c22ce309a0cbea986c271966e7a279f6aa01ceb5c4b04fc6d6d758e181a8f24e0bb97b9325d6f18faafaa7396eafc239a2a7b2a94a7f808e959c59e7abc62176ad60978ab08dff6a0fc8bf04b7d04c04c7a879e058bffaaf746d3f8e0b73c4704d4ac8d3cc36ac838a4452218e9b3d0f7b0a2096e00f19be1541629c57f106ba24d0be0f9c6b019e1c4c10cc0adb3e144c1157aac5c91a7254235
+
+## gpu build: a .ckpt written by round 15, resumed by round 16
+round 15 stopped by --die-after-blocks 150: gpua_r9689_s105.ckpt 
+round 16: status 0
+1 survivor(s) of the lists have checkpoints and go first
+tuning: the checkpoint of s=105 was tuned by "tsfactor_gpu round 15 on emulated GPU (sm_75, 4 SMs)"; this is "tsfactor_gpu round 16 on emulated GPU (sm_75, 4 SMs)": tuning again
+results == reference; files left: 0
+
+## gpu build: only the small checkpoint (.ckps) of round 15, resumed by round 16
+round 15 left (after deleting its .ckpt): gpub_r9689_s105.ckps 
+round 16: status 0
+Resumed s=105 from its small checkpoint at degree 906 (interval begun at 834)
+Exponentiation took 0.003858 (h-table rebuilt from x^(2^906), residue fae609f74ae2ed02)
+results == reference
+
+## cpu build: a .ckpt written by round 15, resumed by round 16
+round 15 stopped by --die-after-blocks 150: cpua_r9689_s105.ckpt 
+round 16: status 0
+1 survivor(s) of the lists have checkpoints and go first
+tuning: the checkpoint of s=105 was tuned by "tsfactor_cpu round 15 on Intel(R) Xeon(R) Processor @ 2.30GHz (2 CPUs, 1 thread)"; this is "tsfactor_cpu round 16 on Intel(R) Xeon(R) Processor @ 2.30GHz (2 CPUs, 1 thread)": tuning again
+results == reference; files left: 0
+
+## cpu build: only the small checkpoint (.ckps) of round 15, resumed by round 16
+round 15 left (after deleting its .ckpt): cpub_r9689_s105.ckps 
+round 16: status 0
+Resumed s=105 from its small checkpoint at degree 906 (interval begun at 882)
+Exponentiation took 0.000797 (h-table rebuilt from x^(2^906), residue fae609f74ae2ed02)
+results == reference
