@@ -6,7 +6,7 @@ that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prim
 * **coarse_sieve**: for a given *r*, finds all smallest factors of degree *M* or less, globally across all *s*. Currently *M*&nbsp;=&nbsp;55 is feasible.
 * **tsfactor_cpu, tsfactor_gpu**: for a given *r* and a list of *s*, exhaustively search for the smallest factor of each trinomial.
 * **irred_cpu, irred_gpu**: for a given *r* and *s*, determine whether the trinomial is irreducible.  If not, the residue is output.
-* **check_ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
+* **check-ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
 * **factor_ec** (superseded by tsfactor_cpu)
 
 ## Getting started ##
@@ -32,9 +32,10 @@ in their [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.htm
 
 These programs have some advantages over the programs used in 2016 and earlier by Brent et al.:
 * most *s* values are determined in advance, leaving only a few percent of survivors needing to be tested
-* considerably faster (especially the GPU variants)
-* Gerbicz-style error-checking
-* automated checkpointing allows resuming a test after interruption
+* Gerbicz-style error-checking of both squarings and GCD (certified)
+* automated checkpoints allow resuming seamlessly after interruption
+* CPU and GPU variants for cost/speed tradeoffs, that can use each other's saved state files
+* greater speed (especially the GPU variants: when r=136279841, irred_gpu confirms irreducibility in a few hours)
 * memory usage is constant (does not increase with degree depth or interval width)
 * only a few minutes to start when skipping degrees smaller than some value D (even for large D)
 
@@ -50,23 +51,22 @@ The search continues.
 
 ## Acknowledgements ##
 
-Most of the above programs were written entirely by Claude AI. The exceptions below were modified by Claude:
-* **irred_cpu** is a modified version of Richard Brent's irred.c program.
-* **factor_ec** is a modified version of the factor.cpp program from the GF2X library's apps subdirectory.
+These programs were written entirely by Claude AI, except:
+* **irred_cpu** is modified by Claude from Richard Brent's irred.c program.
+* **factor_ec** is modified by Claude from the factor.cpp program from the gf2x library's apps subdirectory.
+* **check-ntl** is hand-modified from check-ntl.c 1.01 by Paul Zimmermann and Richard Brent.
 
-**check_ntl** is a very slightly modified copy of Richard Brent's original check_ntl.c program.
-
-Most of these programs (except **verify_gf2_trinomial.py**) use the NTL and GF2X libraries.
+Most of these programs (except **verify_gf2_trinomial.py**) use the NTL and gf2x libraries.
 
 For performance reasons it is *crucial* to compile those libraries yourself.
 Simply installing the package libgf2x-dev for Ubuntu results in a severe slowdown, by orders of magnitude.
 
-The **libmisc** subdirectory contains tips for compiling the NTL, GF2X, and GMP libraries
-and some small patches to enable tuning GF2X properly.
+The **libmisc** subdirectory contains tips for compiling the NTL, gf2x, and GMP libraries
+and some small patches to enable tuning gf2x properly.
 These tips are specific to Ubuntu 26.04, but may be helpful for other Linux distributions.
 
-In the course of its work, Claude was asked to examine the source code of the GF2X and NTL libraries.
-The programs in this repository use the same GPL v3 license as GF2X; the NTL library uses LGPL v2.1
+In the course of its work, Claude was asked to examine the source code of the gf2x and NTL libraries.
+The programs in this repository use the same GPL v3 license as gf2x; the NTL library uses LGPL v2.1
 
 ## Background ##
 
