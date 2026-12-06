@@ -1,0 +1,129 @@
+# Restarting from the final checkpoint and small checkpoint that were copied
+# just before the factor of degree 9646574 was found for s=16649250.
+
+# Also restarting from "s uD" for the final full interval before the interval with the factor.
+
+
+
+$ ./tsfactor_gpu 136279841 mygpu_r136279841_s16649250.ckpt --out bob -v
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to bob.ec.log
+1 survivors from mygpu_r136279841_s16649250.ckpt
+mygpu_r136279841_s16649250.ckpt: checkpoint of s=16649250 at degree 9644134 -> bob_r136279841_s16649250.ckpt
+1 survivor(s) of the lists have checkpoints and go first
+GPU squaring kernel: k2 0.126 ms (fused 0.228, k4 0.130, k8 0.142; --sq-kernel to choose)
+tuning: from the checkpoint of s=16649250 (made by this binary on this device): FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.125 ms, t_mul 230.0 ms)
+workers: 1 (automatic: 1 survivor to do)
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5979 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+== s=16649250 ==
+(s=16649250 is known to have no factor of degree <= 9509607)
+By Swan's theorem search at most to degree 45426613
+Resumed s=16649250 at interval 9509608 block 3203/5032
+   [schedule costs from the checkpoint: gcd 23.5 s, 10.4 ms/degree: G 2250 degrees]
+Current q 5032
+Interval 9509608..9720951:
+   squares/products took 798.5 (wct 798.5), per term 0.010 (wct 0.010)
+   gcd 9509608..9720951 took 17.271076  ** HIT **
+CanZass took 0.000148, total degree 9646574, small degree 9646574
+16649250 9646574 p5856...
+== s=16649250 done in 816.6 s (76818 degrees) ==
+error checking: 1829 blocks and 230 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
+
+
+
+$ ./tsfactor_gpu 136279841 mygpu_r136279841_s16649250.ckps --out bob -v
+[tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to bob.ec.log
+1 survivors from mygpu_r136279841_s16649250.ckps
+mygpu_r136279841_s16649250.ckps: small checkpoint of s=16649250 at degree 9644134 -> bob_r136279841_s16649250.ckps
+1 survivor(s) of the lists have checkpoints and go first
+GPU squaring kernel: k2 0.125 ms (fused 0.229, k4 0.125, k8 0.141; --sq-kernel to choose)
+tuning: from the checkpoint of s=16649250 (made by this binary on this device): FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.125 ms, t_mul 230.0 ms)
+workers: 1 (automatic: 1 survivor to do)
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5979 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+== s=16649250 ==
+(s=16649250 is known to have no factor of degree <= 9509607)
+note: s=16649250 resumes from bob_r136279841_s16649250.ckps at degree 9644134: the h-table is rebuilt there first
+By Swan's theorem search at most to degree 45426613
+Resumed s=16649250 from its small checkpoint at degree 9644134 (interval begun at 9509608)
+   [schedule costs from the checkpoint: gcd 23.5 s, 10.4 ms/degree: G 2250 degrees]
+Interval 9509608..9644133 (scanned before the small checkpoint):
+   gcd 9509608..9644133 took 17.604792
+Exponentiation took 1223.867716 (h-table rebuilt from x^(2^9644134), residue 417b4e75ddbcef51)
+Current q 4634
+Interval 9644134..9838761:
+  [checkpoint written: s=16649250 k_iv=9644134 blk=0/4634 bob_r136279841_s16649250.ckpt]
+  [small checkpoint written: s=16649250 at degree 9644134 bob_r136279841_s16649250.ckps]
+  [checkpoint written: s=16649250 k_iv=9644134 blk=2062/4634 bob_r136279841_s16649250.ckpt]
+  [small checkpoint written: s=16649250 at degree 9730738 bob_r136279841_s16649250.ckps]
+  [checkpoint written: s=16649250 k_iv=9644134 blk=4115/4634 bob_r136279841_s16649250.ckpt]
+  [small checkpoint written: s=16649250 at degree 9816964 bob_r136279841_s16649250.ckps]
+   squares/products took 2038.4 (wct 2038.4), per term 0.010 (wct 0.010)
+   gcd 9644134..9838761 took 17.855738  ** HIT **
+CanZass took 0.000115, total degree 9646574, small degree 9646574
+16649250 9646574 p5856...
+== s=16649250 done in 3299.3 s (194628 degrees) ==
+error checking: 4634 blocks and 582 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 2 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
+
+
+
+$ cat mygpu.txt
+16649250 u9509607
+
+$ ./tsfactor_gpu 136279841 mygpu.txt --out bob -v
+tsfactor_gpu 1.3 (round 16, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to bob.ec.log
+1 survivors from mygpu.txt
+GPU squaring kernel: k2 0.125 ms (fused 0.251, k4 0.127, k8 0.145; --sq-kernel to choose)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      324.8 ms
+  fused tlv=2 blv=2 maxch=off           197.1 ms
+  fused tlv=2 blv=3 maxch=off           196.8 ms
+  fused tlv=2 blv=4 maxch=off           206.5 ms
+  fused tlv=3 blv=2 maxch=off           152.2 ms
+  fused tlv=3 blv=3 maxch=off           150.9 ms
+  fused tlv=3 blv=4 maxch=off           162.2 ms
+  fused tlv=4 blv=2 maxch=off           279.7 ms
+  fused tlv=4 blv=3 maxch=off           277.5 ms
+  fused tlv=4 blv=4 maxch=off           287.3 ms
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.121 ms, t_mul 228.8 ms) (10.5 s)
+workers: 1 (automatic: 1 survivor to do)
+gcd: 4 threads inside each gcd (--gcd-mt 4, chosen automatically)
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 (degrees from the lines) m=42 gcd-mt=4
+GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB; 5979 of 8192 MB still free
+host memory: h-table copies 682 MB each, up to 3 at a time
+== s=16649250 ==
+(s=16649250 is known to have no factor of degree <= 9509607)
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 1212.209853 (h-table rebuilt from x^(2^9509608), residue 32d25b1b35216c09)
+Current q 4109
+Interval 9509608..9682185:
+  [checkpoint written: s=16649250 k_iv=9509608 blk=2066/4109 bob_r136279841_s16649250.ckpt]
+  [small checkpoint written: s=16649250 at degree 9596380 bob_r136279841_s16649250.ckps]
+   squares/products took 1790.3 (wct 1790.3), per term 0.010 (wct 0.010)
+   gcd 9509608..9682185 took 16.983229  ** HIT **
+CanZass took 0.000125, total degree 9646574, small degree 9646574
+16649250 9646574 p5856...
+== s=16649250 done in 3021.0 s (172578 degrees) ==
+error checking: 4109 blocks and 516 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+error checking: 1 gcd(s) certified, 0 not certified
+done: 1 found, 0 u
