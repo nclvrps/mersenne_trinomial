@@ -7,6 +7,9 @@ that test trinomials x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 (with prim
 * **tsfactor_cpu, tsfactor_gpu**: for a given *r* and a list of *s*, exhaustively search for the smallest factor of each trinomial.
 * **irred_cpu, irred_gpu**: for a given *r* and *s*, determine whether the trinomial is irreducible.  If not, the residue is output.
 * **check-ntl, verify_gf2_trinomial.py**: verify that each claimed factor actually does divide its corresponding trinomial. 
+
+and also:
+
 * **factor_ec** (superseded by tsfactor_cpu)
 
 ## Getting started ##
@@ -28,21 +31,14 @@ The second continues each `s u279` line from degree&nbsp;280 on the GPU, until i
 The polynomial factors are recorded in the same format that Brent et al. used
 in their [certificate files](https://maths-people.anu.edu.au/~brent/trinomlg.html).
 
-## Mersenne primes ##
+## Mersenne-prime trinomials ##
 
-These programs have some advantages over the programs used in 2016 and earlier by Brent et al.:
-* most *s* values are determined in advance, leaving only a few percent of survivors needing to be tested
-* Gerbicz-style error-checking of both squarings and GCD (certified)
-* automated checkpoints allow resuming seamlessly after interruption
-* CPU and GPU variants for cost/speed tradeoffs, that can use each other's saved state files
-* greater speed (especially the GPU variants: when r=136279841, irred_gpu confirms irreducibility in a few hours)
-* memory usage is constant (does not increase with degree depth or interval width)
-* only a few minutes to start when skipping degrees smaller than some value D (even for large D)
-
-See Richard Brent's [Search for Primitive Trinomials](https://maths-people.anu.edu.au/~brent/trinom.html) page
+In 2016 and earlier, Brent et al. looked for primitive trinomials
+by testing some trinomials whose degree&nbsp;*r* is the degree of a Mersenne prime.
+See the [Search for Primitive Trinomials](https://maths-people.anu.edu.au/~brent/trinom.html) page
 and [arXiv:1605.09213 [math.NT]](https://arxiv.org/abs/1605.09213).
 
-Brent et al. did not test the current record Mersenne prime of degree 136279841, which was only discovered in 2024.
+Brent et al. did not test *r*&nbsp;=&nbsp;136279841 since the corresponding Mersenne prime was only discovered in 2024.
 The programs in this repository are currently being used to do so.
 
 On November 20, 2026 it was found that x<sup>r</sup>&nbsp;+ x<sup>s</sup>&nbsp;+&nbsp;1 is primitive
@@ -51,22 +47,31 @@ The search continues.
 
 ## Acknowledgements ##
 
-These programs were written entirely by Claude AI, except:
-* **irred_cpu** is modified by Claude from Richard Brent's irred.c program.
-* **factor_ec** is modified by Claude from the factor.cpp program from the gf2x library's apps subdirectory.
-* **check-ntl** is hand-modified and modified by Claude from check-ntl.c 1.01 by Paul Zimmermann and Richard Brent.
+These programs are vibe-coded. They were written entirely by Claude AI, except:
+* **irred_cpu** was modified by Claude from Richard Brent's irred.c program.
+* **factor_ec** was modified by Claude from the factor.cpp program from the gf2x library's apps subdirectory.
+* **check-ntl** was modified by Claude (and partly also by hand) from check-ntl.c 1.01 by Paul Zimmermann and Richard Brent.
 
-Most of these programs (except **verify_gf2_trinomial.py**) use the NTL and gf2x libraries.
+In the course of its work, Claude was also asked to examine the source code of the above programs
+and also of the gf2x and NTL libraries. All of that source code is licensed under either GPL or LGPL,
+and these programs are also licensed under GPL v3.
 
-For performance reasons it is *crucial* to compile those libraries yourself.
+These programs have the following advantages:
+* most *s* values are determined in advance, leaving only a few percent of survivors needing to be tested
+* Gerbicz-style error-checking of both squarings and GCD (certified)
+* automated checkpoints allow resuming seamlessly after interruption
+* CPU and GPU variants for cost/speed tradeoffs, that can use each other's saved state files
+* greater speed (especially the GPU variants: when r=136279841, irred_gpu confirms irreducibility in a few hours)
+* memory usage is constant (does not increase with degree depth or interval width)
+* only a few minutes to start when skipping degrees smaller than some value D (even for large D)
+
+Several of these programs link to the NTL and gf2x libraries.
+For performance reasons it is crucial to compile the NTL and especially gf2x libraries yourself.
 Simply installing the package libgf2x-dev for Ubuntu results in a severe slowdown, by orders of magnitude.
 
 The **libmisc** subdirectory contains tips for compiling the NTL, gf2x, and GMP libraries
 and some small patches to enable tuning gf2x properly.
 These tips are specific to Ubuntu 26.04, but may be helpful for other Linux distributions.
-
-In the course of its work, Claude was asked to examine the source code of the gf2x and NTL libraries.
-The programs in this repository use the same GPL v3 license as gf2x; the NTL library uses LGPL v2.1
 
 ## Background ##
 
