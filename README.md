@@ -54,7 +54,7 @@ The search continues.
 These programs were written entirely by Claude AI, except:
 * **irred_cpu** is modified by Claude from Richard Brent's irred.c program.
 * **factor_ec** is modified by Claude from the factor.cpp program from the gf2x library's apps subdirectory.
-* **check-ntl** is hand-modified from check-ntl.c 1.01 by Paul Zimmermann and Richard Brent.
+* **check-ntl** is hand-modified and modified by Claude from check-ntl.c 1.01 by Paul Zimmermann and Richard Brent.
 
 Most of these programs (except **verify_gf2_trinomial.py**) use the NTL and gf2x libraries.
 
