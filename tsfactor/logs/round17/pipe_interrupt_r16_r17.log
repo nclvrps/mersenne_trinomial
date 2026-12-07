@@ -1,0 +1,21 @@
+# Ctrl-C to "tsfactor ... -v 2>&1 | tee log" (the R12 tee.log case), round 16 against round 17.
+# The pipeline runs as its own job (set -m); one SIGINT goes to its whole process group, tee included.
+# r = 9689, the 81 survivors of surv9689.txt, -u 5 --maxd 2500 --m 6 --ckpt-mins 0.001 --ckps-threshold 0
+# --sched linear --q0 3 --gcd-threads 2; the interrupt a third of the way through an uninterrupted run.
+
+tsfactor_cpu 1.3 (round 16) --workers 1: status 141; lock left: yes; checkpoints: none
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_cpu 1.3 (round 16) --workers 2: status 141; lock left: yes; checkpoints: none
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_cpu 1.4 (round 17) --workers 1: status 0; lock left: no; checkpoints: s105.ckps s105.ckpt
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_cpu 1.4 (round 17) --workers 2: status 0; lock left: no; checkpoints: s170.ckpt.fine s188.ckps s188.ckpt
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_gpu 1.3 (round 16) --workers 1: status 141; lock left: yes; checkpoints: none
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_gpu 1.3 (round 16) --workers 2: status 141; lock left: yes; checkpoints: s105.ckps s105.ckpt s105.ckpt.1 s84.ckps s84.ckps.1 s84.ckps.2 s84.ckpt s84.ckpt.1 s84.ckpt.2
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_gpu 1.4 (round 17) --workers 1: status 0; lock left: no; checkpoints: none
+    rerun: results == an uninterrupted run's (81 lines)
+tsfactor_gpu 1.4 (round 17) --workers 2: status 0; lock left: no; checkpoints: s105.ckps s105.ckps.1 s105.ckps.2 s105.ckpt s105.ckpt.1 s105.ckpt.2
+    rerun: results == an uninterrupted run's (81 lines)

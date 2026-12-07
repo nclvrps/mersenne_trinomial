@@ -1,0 +1,170 @@
+$ ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wa_new_terminal
+tsfactor_gpu 1.4 (round 17, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to wa_new_terminal.ec.log
+211 survivors from out55.survivors.txt; 2185470 line(s) outside --range
+GPU squaring kernel: k2 0.126 ms (fused 0.229, k4 0.127, k8 0.145; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 229.0 ms) (10.5 s)
+workers: 4 (automatic; --workers N to choose)
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+GPU memory: ~7505 of 8192 MB free; 4 workers at ~1694 MB each (h-table 699 MB at m=42, other buffers 611 MB, a CUDA context ~384 MB) leave ~729 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=3 workers=4
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 4: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 4: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 3: host memory: h-table copies 682 MB each, up to 3 at a time
+41 124 p11c82a67cbf4783ec17dfa21bcdb8fc3
+65 56 p13f8b927cc964a7
+96 94 p68beaa99db49e829b5b74fc5
+138 103 pbf928ba88d5c1688997e20c681
+
+
+    [terminal window closed]
+
+
+$ ls -l wa_new_terminal*.ckp*
+ 732504720 Dec  6 17:34 wa_new_terminal_r136279841_s264.ckpt
+
+$ pgrep -l tsfactor
+    [no output]
+
+
+
+
+
+$ nohup ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn > wn.log 2>&1 &
+[1] 3672431
+
+$ ls -l wn.log
+ 1959 Dec  6 17:43 wn.log
+
+    [terminal window closed]
+
+$ ls -l wn.log
+ 1991 Dec  6 17:43 wn.log
+
+$ ls -l wn.log
+ 2014 Dec  6 17:43 wn.log
+
+$ ls -l wn.log; kill -s INT 3672431; ls -l wn.log
+-rw-r--r-- 1 aspen aspen 2164 Dec  6 17:44 wn.log
+-rw-r--r-- 1 aspen aspen 2164 Dec  6 17:44 wn.log
+
+# First SIGINT did not kill the parent process
+
+
+$ pgrep -a tsfactor
+3672431 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672440 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672441 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672442 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672443 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+
+
+$ kill -s INT 3672431
+
+# Second SIGINT killed the parent process but the four child workers kept writing to wn.log
+
+
+$ pgrep -a tsfactor
+3672440 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672441 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672442 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+3672443 ./tsfactor_gpu 136279841 out55.survivors.txt -u 55 --range 0-6000 --out wn
+
+$ ls -l wn.log
+-rw-r--r-- 1 aspen aspen 3540 Dec  6 17:48 wn.log
+
+    [wait a while]
+    [video card fans are sill working]
+
+$ kill -s INT 3672440
+$ kill -s INT 3672441
+$ kill -s INT 3672442
+$ kill -s INT 3672443
+
+    [video card fans stop working]
+
+$ ls -l wn.log
+ 5386 Dec  6 17:49 wn.log
+
+$ pgrep -a tsfactor
+    [no output]
+
+
+
+$ tail -55 wn.log
+41 124 p11c82a67cbf4783ec17dfa21bcdb8fc3
+96 94 p68beaa99db49e829b5b74fc5
+65 56 p13f8b927cc964a7
+138 103 pbf928ba88d5c1688997e20c681
+198 59 pa8d226642faa0e5
+215 114 p6c33fd6e5447a2c16b018f357f6db
+216 62 p67d6ba3ccf1559d9
+264 66 p52a20a8a267e40f4b
+266 453 p2cf2ead73d84f9ea88a68bc5e895aee4ccf616cc99cfb34882631705e6666eb6c93011431256be0977ee4490b7967a1397984a955a7661a593
+278 141 p3ab370c46aadaf524604a758c7760b21bd85
+279 117 p2f0b2fbca3fd941bd3668baef7a879
+320 74 p4855d483a53d52f8989
+335 170 p6095e864bca5ddad623c324a2dd6d537b8cc9830881
+444 81 p281119ec5f8122a0373c5
+588 486 p548cbdde4893d07f2b8aa661a37e7092be1edd9887bc82ee586e13fb2ff061625a11cf91d8ae6e1a4f7e6ee512192b0446e9dc4b353a2dc14bf7529227
+635 400 p19404605d0e5b9730b8e19baa3e813165ced476c4c2efd24a71cbb221e6e58f78a0092b07d787e39b5c357d5bd43f0fac9c79
+693 120 p12fb9e12de3d2446b69150e26aa0b2d
+713 140 p18e6a0e795213bfbbbbeda7fe4c798a4f391
+714 68 p10800e1fab8151948b
+716 244 p1623227ca0c3239d924cc00b9017f742aae221942470c0c4bced820266cf83
+
+second interrupt: exiting now (the last checkpoint written stands)
+803 146 p456c4c862c676a9e82eaad81834682e47e403
+797 209 p25a84ba85695c9174a874599376d5bc366ec2e18e4dbcf5068f73
+819 58 p6f329e21f656e93
+728 975 pad3165024603b03ef9ff088cb21c617bf6629bedf2e32b9820d4c2dd323e81f5ad7f28b433bd2e52953c2d3155d0fb9fd7324152486356803330eac3778880dcca12847830d53ad78b3fa6e25c07706ea3818e46312d0f26c980a012bdf6a5c6e86dc940f82c3d130173b917e51a477d77bec9083116a3b9c6ad
+836 252 p1f3b628e993b1d228dfce3233cb37d8155dc650ec6268b0bb8e8d5bdde23ec6d
+864 108 p127a85ba74ceba05e63da4e82dd3
+887 85 p3f7ca8737c5d87f4acb363
+971 68 p1a56b4c9352be0bd3d
+1008 113 p2cc01e29105c60e703bac4c4abad7
+992 56 p1805b9433506f19
+1001 133 p2153ee194ca6a0097aaac7dc771ce13d7d
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+worker 3: GPU turns: waited 26 s in all for the GPU
+worker 3: error checking: 214 blocks and 42 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 9 gcd(s) certified, 0 not certified
+worker 3: interrupted: 6 found, 0 u; exiting
+1095 88 p190c2a209e3085306d3bc6f
+worker 4: GPU turns: waited 71 s in all for the GPU
+worker 4: error checking: 107 blocks and 27 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 9 gcd(s) certified, 0 not certified
+worker 4: interrupted: 9 found, 0 u; exiting
+1098 100 p1fe64e2c4aabf8283044ef81f3
+worker 1: GPU turns: waited 33 s in all for the GPU
+worker 1: error checking: 146 blocks and 34 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 10 gcd(s) certified, 0 not certified
+worker 1: interrupted: 9 found, 0 u; exiting
+1052 64 p13075faf6fcf74bff
+worker 2: GPU turns: waited 48 s in all for the GPU
+worker 2: error checking: 122 blocks and 30 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 10 gcd(s) certified, 0 not certified
+worker 2: interrupted: 10 found, 0 u; exiting
+
+
+$ ls -l wn.*
+    8 Dec  6 17:42 wn.lock
+ 5386 Dec  6 17:49 wn.log
+ 1760 Dec  6 17:49 wn.results.txt
+
+
+
+# I tried the above again,
+# this time waiting a fairly long time after the first SIGINT was sent to the parent process,
+# to see if it would have some delayed effect.
+# It didn't. 

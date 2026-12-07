@@ -1,0 +1,14 @@
+$ cd ../../check-ntl && make && ./check-ntl --version
+g++ -O2 -march=native -DHAVE_CONFIG_H -I.     -Wall -W -fopenmp  -o check-ntl check-ntl.c -lntl -lgf2x -lgmp
+check-ntl version 1.04 (2026)
+
+
+# Takes a few minutes
+$ ./check-ntl 74207281 <(zcat i74207281.log-ext.gz)
+Read 37103640 trinomials (3 primitive or unknown)
+
+
+$ printf '2 2 p7\n5 2\n8 2 p7\n' | ./check-ntl -v 7; echo $?
+2 2
+Error while reading factor of s=5 (line 2): no "p" after the degree
+1

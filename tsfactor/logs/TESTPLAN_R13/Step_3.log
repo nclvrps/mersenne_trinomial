@@ -1,0 +1,352 @@
+$ ./tsfactor_gpu 136279841 dbig.txt -u 55 --ckps-threshold 0 --out dbig -v -v -v 2>&1 | tee -a dbig.log
+tsfactor_gpu 1.4 (round 17, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to dbig.ec.log
+6 survivors from dbig.txt
+GPU squaring kernel: k2 0.125 ms (fused 0.229, k4 0.127, k8 0.142; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.124 ms, t_mul 228.3 ms) (10.4 s)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      325.0 ms
+  fused tlv=2 blv=2 maxch=off           197.3 ms
+  fused tlv=2 blv=3 maxch=off           196.0 ms
+  fused tlv=2 blv=4 maxch=off           206.2 ms
+  fused tlv=3 blv=2 maxch=off           152.0 ms
+  fused tlv=3 blv=3 maxch=off           150.8 ms
+  fused tlv=3 blv=4 maxch=off           161.2 ms
+  fused tlv=4 blv=2 maxch=off           279.0 ms
+  fused tlv=4 blv=3 maxch=off           277.5 ms
+  fused tlv=4 blv=4 maxch=off           286.8 ms
+workers: 4 (automatic; --workers N to choose)
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+GPU memory: ~7505 of 8192 MB free; 4 workers at ~1694 MB each (h-table 699 MB at m=42, other buffers 611 MB, a CUDA context ~384 MB) leave ~729 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=3 workers=4
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 3: host memory: h-table copies 682 MB each, up to 3 at a time
+== s=843 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.744812
+Current q 9     (s = 843)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 4: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 4: host memory: h-table copies 682 MB each, up to 3 at a time
+== s=2331 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.745918
+Current q 9     (s = 2331)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+== s=2666 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.739501
+Current q 9     (s = 2666)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+== s=4970 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.730884
+Current q 9     (s = 4970)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+   gcd 56..433 took 28.095693
+Current q 34     (s = 843)
+   [schedule G 2980 degrees: gcd 28.1 s, 9.43 ms/degree]
+Interval 434..1861:
+   squares/products took 13.7 (wct 13.7), per term 0.010 (wct 0.010)
+   [components cumulative: sq 7.0  horner 0.1  mul 10.0]
+   gcd 56..433 took 30.271924
+Current q 35     (s = 2331)
+   [schedule G 3206 degrees: gcd 30.3 s, 9.44 ms/degree]
+Interval 434..1903:
+   squares/products took 13.9 (wct 13.9), per term 0.009 (wct 0.009)
+   [components cumulative: sq 7.1  horner 0.1  mul 10.1]
+   gcd 56..433 took 30.175183
+Current q 35     (s = 2666)
+   [schedule G 3195 degrees: gcd 30.2 s, 9.44 ms/degree]
+Interval 434..1903:
+^Cecho ${PIPESTATUS[@]}
+    ls -l dbig*
+
+$ echo ${PIPESTATUS[@]}
+130
+$     ls -l dbig*
+      4330 Dec  6 16:57 dbig.log
+         0 Dec  6 16:56 dbig.results.txt
+        29 Dec  5 17:15 dbig.txt
+       408 Dec  6 16:57 dbig_r136279841_s2331.ckps
+ 715469736 Dec  6 16:57 dbig_r136279841_s2331.ckpt
+  17035392 Dec  6 16:57 dbig_r136279841_s2666.ckps
+ 732504720 Dec  6 16:57 dbig_r136279841_s2666.ckpt
+       408 Dec  6 16:57 dbig_r136279841_s4970.ckps
+ 715469736 Dec  6 16:57 dbig_r136279841_s4970.ckpt
+       408 Dec  6 16:57 dbig_r136279841_s843.ckps
+ 715469736 Dec  6 16:57 dbig_r136279841_s843.ckpt
+
+$ echo ${PIPESTATUS[@]}
+    ls -l dbig*
+0
+      4330 Dec  6 16:57 dbig.log
+         0 Dec  6 16:56 dbig.results.txt
+        29 Dec  5 17:15 dbig.txt
+       408 Dec  6 16:57 dbig_r136279841_s2331.ckps
+ 715469736 Dec  6 16:57 dbig_r136279841_s2331.ckpt
+  17035392 Dec  6 16:57 dbig_r136279841_s2666.ckps
+ 732504720 Dec  6 16:57 dbig_r136279841_s2666.ckpt
+       408 Dec  6 16:57 dbig_r136279841_s4970.ckps
+ 715469736 Dec  6 16:57 dbig_r136279841_s4970.ckpt
+       408 Dec  6 16:57 dbig_r136279841_s843.ckps
+ 715469736 Dec  6 16:57 dbig_r136279841_s843.ckpt
+
+
+
+$ tail -10 dbig.log
+   gcd 56..433 took 30.271924
+Current q 35     (s = 2331)
+   [schedule G 3206 degrees: gcd 30.3 s, 9.44 ms/degree]
+Interval 434..1903:
+   squares/products took 13.9 (wct 13.9), per term 0.009 (wct 0.009)
+   [components cumulative: sq 7.1  horner 0.1  mul 10.1]
+   gcd 56..433 took 30.175183
+Current q 35     (s = 2666)
+   [schedule G 3195 degrees: gcd 30.2 s, 9.44 ms/degree]
+Interval 434..1903:
+
+
+
+
+$ rm dbig_*.ckp[st]
+
+
+
+$ ./tsfactor_gpu 136279841 dbig.txt -u 55 --ckps-threshold 0 --out dbig -v -v -v 2>&1 | tee -i -a dbig.log
+tsfactor_gpu 1.4 (round 17, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to dbig.ec.log
+6 survivors from dbig.txt
+0 already completed in dbig.results.txt
+GPU squaring kernel: k2 0.127 ms (fused 0.229, k4 0.132, k8 0.148; --sq-kernel to choose)
+tuning: FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 228.9 ms) (10.5 s)
+FFT tuning (fwd+inv per configuration):
+  legacy per-level                      324.5 ms
+  fused tlv=2 blv=2 maxch=off           197.4 ms
+  fused tlv=2 blv=3 maxch=off           195.8 ms
+  fused tlv=2 blv=4 maxch=off           205.3 ms
+  fused tlv=3 blv=2 maxch=off           152.0 ms
+  fused tlv=3 blv=3 maxch=off           151.2 ms
+  fused tlv=3 blv=4 maxch=off           160.6 ms
+  fused tlv=4 blv=2 maxch=off           279.0 ms
+  fused tlv=4 blv=3 maxch=off           278.0 ms
+  fused tlv=4 blv=4 maxch=off           287.8 ms
+workers: 4 (automatic; --workers N to choose)
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+GPU memory: ~7505 of 8192 MB free; 4 workers at ~1694 MB each (h-table 699 MB at m=42, other buffers 611 MB, a CUDA context ~384 MB) leave ~729 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=3 workers=4
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 3: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 4: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 4: host memory: h-table copies 682 MB each, up to 3 at a time
+== s=843 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.742570
+Current q 9     (s = 843)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+== s=2331 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.739606
+Current q 9     (s = 2331)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+== s=2666 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.740346
+Current q 9     (s = 2666)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+== s=4970 ==
+By Swan's theorem search at most to degree 45426613
+Exponentiation took 0.742125
+Current q 9     (s = 4970)
+   [schedule G 1500 degrees: gcd 0.0 s, 0.00 ms/degree]
+Interval 56..433:
+   squares/products took 3.6 (wct 3.6), per term 0.009 (wct 0.009)
+   [components cumulative: sq 1.5  horner 0.0  mul 2.1]
+   gcd 56..433 took 27.764714
+Current q 34     (s = 843)
+   [schedule G 2943 degrees: gcd 27.8 s, 9.43 ms/degree]
+Interval 434..1861:
+   squares/products took 13.8 (wct 13.8), per term 0.010 (wct 0.010)
+   [components cumulative: sq 7.0  horner 0.1  mul 10.0]
+   gcd 56..433 took 29.753325
+Current q 35     (s = 2666)
+   [schedule G 3156 degrees: gcd 29.8 s, 9.42 ms/degree]
+Interval 434..1903:
+   squares/products took 13.9 (wct 13.9), per term 0.009 (wct 0.009)
+   [components cumulative: sq 7.1  horner 0.1  mul 10.1]
+   gcd 56..433 took 29.723912
+Current q 35     (s = 2331)
+   [schedule G 3154 degrees: gcd 29.7 s, 9.42 ms/degree]
+Interval 434..1903:
+   squares/products took 13.9 (wct 13.9), per term 0.009 (wct 0.009)
+   [components cumulative: sq 7.1  horner 0.1  mul 10.1]
+   gcd 434..1861 took 26.446969
+Current q 72     (s = 843)
+   [schedule G 2861 degrees: gcd 27.2 s, 9.52 ms/degree]
+Interval 1862..4885:
+^C   gcd 56..433 took 29.508696
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+Current q 35     (s = 4970)
+   [schedule G 3127 degrees: gcd 29.5 s, 9.44 ms/degree]
+Interval 434..1903:
+  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+  [checkpoint written: s=843 k_iv=1862 blk=3/72 dbig_r136279841_s843.ckpt]
+  [checkpoint written: s=4970 k_iv=434 blk=0/35 dbig_r136279841_s4970.ckpt]
+  [small checkpoint written: s=4970 at degree 434 dbig_r136279841_s4970.ckps]
+worker 4: GPU turns: waited 45 s in all for the GPU
+worker 4: error checking: 9 blocks and 5 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 1 gcd(s) certified, 0 not certified
+worker 4: interrupted: 0 found, 0 u; exiting
+  [small checkpoint written: s=843 at degree 1988 dbig_r136279841_s843.ckps]
+worker 1: GPU turns: waited 5 s in all for the GPU
+worker 1: error checking: 46 blocks and 11 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 2 gcd(s) certified, 0 not certified
+worker 1: interrupted: 0 found, 0 u; exiting
+   gcd 434..1903 took 25.776438
+Current q 74     (s = 2666)
+   [schedule G 2986 degrees: gcd 28.2 s, 9.43 ms/degree]
+Interval 1904..5011:
+  [checkpoint written: s=2666 k_iv=1904 blk=0/74 dbig_r136279841_s2666.ckpt]
+  [small checkpoint written: s=2666 at degree 1904 dbig_r136279841_s2666.ckps]
+worker 3: GPU turns: waited 14 s in all for the GPU
+worker 3: error checking: 44 blocks and 11 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 2 gcd(s) certified, 0 not certified
+worker 3: interrupted: 0 found, 0 u; exiting
+   gcd 434..1903 took 23.966493
+Current q 73     (s = 2331)
+   [schedule G 2909 degrees: gcd 27.4 s, 9.43 ms/degree]
+Interval 1904..4969:
+  [checkpoint written: s=2331 k_iv=1904 blk=0/73 dbig_r136279841_s2331.ckpt]
+  [small checkpoint written: s=2331 at degree 1904 dbig_r136279841_s2331.ckps]
+worker 2: GPU turns: waited 28 s in all for the GPU
+worker 2: error checking: 44 blocks and 11 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 2 gcd(s) certified, 0 not certified
+worker 2: interrupted: 0 found, 0 u; exiting
+interrupted (4 workers): 0 found, 0 u
+
+
+
+$ ./tsfactor_gpu 136279841 dbig.txt -u 55 --ckps-threshold 0 --out dbig -v
+tsfactor_gpu 1.4 (round 17, GPU build)
+GCD backend: CERTIFIED half-gcd chain (CPU products, gf2x called directly; every step fold-verified) + verified XGCD finish
+error checking: ON -- h-table chain every 8 block(s), product/reduction/Horner folds every block, init verified, transfers and snapshots verified, reported factors verified; gcd certified
+error checking: detections are logged to dbig.ec.log
+6 survivors from dbig.txt
+0 already completed in dbig.results.txt
+4 survivor(s) of the lists have checkpoints and go first
+GPU squaring kernel: k2 0.125 ms (fused 0.230, k4 0.129, k8 0.142; --sq-kernel to choose)
+tuning: from the checkpoint of s=843 (made by this binary on this device): FFT fused tlv=3 blv=3 maxch=0, m=42 (t_sq 0.122 ms, t_mul 228.9 ms)
+workers: 4 (automatic; --workers N to choose)
+gcd: 3 threads inside each gcd (--gcd-mt 3, chosen automatically)
+GPU memory: ~7505 of 8192 MB free; 4 workers at ~1694 MB each (h-table 699 MB at m=42, other buffers 611 MB, a CUDA context ~384 MB) leave ~729 MB
+interval schedule: expected-cost optimum, G = gcd time / time per degree, measured as the run goes (1500 until the first gcd or a checkpoint's value; --sched-G N fixes it)
+r=136279841 -u 55 m=42 gcd-mt=3 workers=4
+worker 1: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 1: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 2: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 2: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 3: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 3: host memory: h-table copies 682 MB each, up to 3 at a time
+worker 4: GPU memory (fixed at startup, independent of q/depth): h-table 699 MB, FFT 384 MB, scratch 146 MB, error checking 81 MB
+worker 4: host memory: h-table copies 682 MB each, up to 3 at a time
+== s=843 ==
+By Swan's theorem search at most to degree 45426613
+Resumed s=843 at interval 1862 block 3/72
+   [schedule costs from the checkpoint: gcd 27.2 s, 9.52 ms/degree: G 2861 degrees]
+Current q 72     (s = 843)
+Interval 1862..4885:
+   squares/products took 27.3 (wct 27.3), per term 0.009 (wct 0.009)
+== s=4970 ==
+By Swan's theorem search at most to degree 45426613
+Resumed s=4970 at interval 434 block 0/35
+   [schedule costs from the checkpoint: gcd 29.5 s, 9.44 ms/degree: G 3127 degrees]
+Current q 35     (s = 4970)
+Interval 434..1903:
+   squares/products took 13.9 (wct 13.9), per term 0.009 (wct 0.009)
+== s=2331 ==
+By Swan's theorem search at most to degree 45426613
+Resumed s=2331 at interval 1904 block 0/73
+   [schedule costs from the checkpoint: gcd 27.4 s, 9.43 ms/degree: G 2909 degrees]
+Current q 73     (s = 2331)
+Interval 1904..4969:
+   squares/products took 28.9 (wct 28.9), per term 0.009 (wct 0.009)
+== s=2666 ==
+By Swan's theorem search at most to degree 45426613
+Resumed s=2666 at interval 1904 block 0/74
+   [schedule costs from the checkpoint: gcd 28.2 s, 9.43 ms/degree: G 2986 degrees]
+Current q 74     (s = 2666)
+Interval 1904..5011:
+^C  [interrupt: the gcd in progress finishes first, then the checkpoint is written (Ctrl-C again exits at once)]
+   gcd 434..1903 took 25.065696
+   gcd 1862..4885 took 24.659670
+Current q 117     (s = 843)
+Interval 4886..9799:
+Current q 74     (s = 4970)
+Interval 1904..5011:
+  [checkpoint written: s=4970 k_iv=1904 blk=0/74 dbig_r136279841_s4970.ckpt]
+  [checkpoint written: s=843 k_iv=4886 blk=0/117 dbig_r136279841_s843.ckpt]
+  [small checkpoint written: s=4970 at degree 1904 dbig_r136279841_s4970.ckps]
+  [small checkpoint written: s=843 at degree 4886 dbig_r136279841_s843.ckps]
+worker 4: GPU turns: waited 54 s in all for the GPU
+worker 4: error checking: 35 blocks and 8 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 4: error checking: 1 gcd(s) certified, 0 not certified
+worker 4: interrupted: 0 found, 0 u; exiting
+worker 1: GPU turns: waited 42 s in all for the GPU
+worker 1: error checking: 69 blocks and 12 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 1: error checking: 1 gcd(s) certified, 0 not certified
+worker 1: interrupted: 0 found, 0 u; exiting
+  [checkpoint written: s=2666 k_iv=1904 blk=23/74 dbig_r136279841_s2666.ckpt]
+  [small checkpoint written: s=2666 at degree 2870 dbig_r136279841_s2666.ckps]
+worker 3: GPU turns: waited 84 s in all for the GPU
+worker 3: error checking: 23 blocks and 4 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 3: error checking: 0 gcd(s) certified, 0 not certified
+worker 3: interrupted: 0 found, 0 u; exiting
+   gcd 1904..4969 took 24.486599
+Current q 118     (s = 2331)
+Interval 4970..9925:
+  [checkpoint written: s=2331 k_iv=4970 blk=0/118 dbig_r136279841_s2331.ckpt]
+  [small checkpoint written: s=2331 at degree 4970 dbig_r136279841_s2331.ckps]
+worker 2: GPU turns: waited 51 s in all for the GPU
+worker 2: error checking: 73 blocks and 13 h-table chain windows verified; 0 detection(s), 0 restart(s), 0 in-place repair(s), 0 transfer re-read(s), 0 gcd re-run(s)
+worker 2: error checking: 1 gcd(s) certified, 0 not certified
+worker 2: interrupted: 0 found, 0 u; exiting
+interrupted (4 workers): 0 found, 0 u
+
+
+$ rm dbig_*.ckp[st] dbig.results.txt
+$ rm dbig_*.ckp[st].1

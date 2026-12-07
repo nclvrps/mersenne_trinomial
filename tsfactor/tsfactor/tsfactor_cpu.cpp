@@ -43,7 +43,9 @@ Some code may have been inspired by:
 // TSFACTOR_ARGS gone (the same driver as tsfactor_gpu 1.2).
 // 1.3 (round 16): "(s = ...)" on the -v "Current q" lines of --workers,
 // --workers auto (1 here), the fine-DDF hold table freed after use.
-#define TSFACTOR_CPU_VERSION "1.3"
+// 1.4 (round 17): Ctrl-C under "| tee" (a closed output, SIGPIPE) and a
+// hangup stop the run as an interrupt does, with its checkpoints.
+#define TSFACTOR_CPU_VERSION "1.4"
 #include "ts_cpu.h"
 
 static int g_cpu_threads = 1;

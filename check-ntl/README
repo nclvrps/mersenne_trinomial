@@ -30,7 +30,7 @@ The only change from 1.01 was parsing "s u" lines.
 
 * check-ntl.c
 
-This is version 1.03
+This is version 1.04
 
 This modifies version 1.01 as follows:
 * parses "s irreducible" lines
@@ -38,6 +38,11 @@ This modifies version 1.01 as follows:
   ("s u" also works)
 * a filename can be specified on the command line
   (reading from stdin still works)
+* (1.04) a malformed line is reported as an error.  Versions 1.01-1.03
+  looked for the next "p" wherever it was: a line without its factor took
+  the next line's (and that line's s was never checked), a truncated file
+  made it wait for ever, and a factor longer than its degree allows
+  overflowed a buffer.
 
 The modifications are licensed under GPL v3.
 

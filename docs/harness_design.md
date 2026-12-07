@@ -362,7 +362,7 @@ With round 13:
 | group remnants by degree for `--skip` | per-line degrees; no `-u` needed |
 | `--range` | `--range` |
 | feed the GPU stage as the CPU stage proceeds | `--stdin-timeout` on a followed file, or rerun |
-| (new) keep the GPU busy during gcds | `tsfactor_gpu … --workers N` (round 15: turns on the GPU; round 16: the default, 3 if they leave 1 GB of the card free) |
+| (new) keep the GPU busy during gcds | `tsfactor_gpu … --workers N` (round 15: turns on the GPU; round 16: the default, 3 if they leave 1 GB of the card free; round 17: 4 if they do) |
 
 This is fully compatible with the database design: the database's state
 would be built from these same files. So the database stays an optional

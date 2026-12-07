@@ -1,4 +1,4 @@
-# tsfactor_gpu / tsfactor_cpu / factor_ec — tsfactor round 16
+# tsfactor_gpu / tsfactor_cpu / factor_ec — tsfactor round 17
 
 Everything needed to continue this work — in the same conversation or a new
 one — and everything Gord needs to try it. This is the `tsfactor/`
@@ -6,7 +6,32 @@ directory of github.com/nclvrps/mersenne_trinomial (formerly shipped as the
 tsfactor devkit). A new conversation needs the repository (clone it) and
 these docs; nothing else.
 
-## Round 16 (this round): half the GPU memory per worker, `--workers auto`, versions 1.3
+## Round 17 (this round): Ctrl-C under a pipe, 4 workers when they fit, versions 1.4
+
+* **Ctrl-C with `2>&1 | tee log`** (Gord's R12 tee.log): the shell's SIGINT
+  reaches tee too, which dies first, and the next line written raised
+  SIGPIPE, which ended tsfactor in mid-block: no checkpoints, a .lock left.
+  A closed output (SIGPIPE) now stops the run as an interrupt does; so
+  does a hangup (the terminal closed), unless nohup ignores it.  A worker
+  stopped that way tells its parent (exit status 5), which stops the rest.
+  `tee -i` keeps the wind-down in the log (quickstart).
+* **`--workers auto` goes to 4** when they leave 1 GB of the GPU free and
+  the CPU has 8 threads or more (R12 step 4: 4 workers 10% faster than 3).
+  On Gord's 8 GB card it stays 3, and now says that 4 would leave less than
+  1 GB.
+* **Analysis:** where C ~ 16/9 comes from.  S(k) = C/(k + 1/2) is the
+  random-polynomial law e^-gamma/(k + 1/2) (Mertens' theorem for
+  polynomials) times R = C e^gamma = 3.167, set by the arithmetic of small
+  degrees; local residue classes reproduce the probdist counts exactly to
+  degree 20 (see the handoff, "Round 17").
+* **Proposed separately:** check-ntl 1.04 (malformed lines are errors; 1.03
+  could hang, or skip the next line's s).  Not in this patch.
+* **Docs:**
+  * what to run: `docs/TESTPLAN_R13.md`;
+  * details: `docs/tsfactor_handoff.md`, section "Round 17";
+  * Gord's R12 results: `logs/TESTPLAN_R12/`.
+
+## Round 16: half the GPU memory per worker, `--workers auto`, versions 1.3
 
 * **Half the GPU memory per worker:** the h-table is a ring of m+1
   residues instead of two tables of m.  At m = 44 that is 731 MB instead of
@@ -332,7 +357,6 @@ host logic. It cannot show a data race and it cannot time a GPU.
 
 ## Where to pick up
 
-The end of Round 16 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
-IDEAS"). First: Gord's TESTPLAN_R12 results (nvcc on round 16; the ring
-h-table's speed on his card; the budget against nvidia-smi under WSL2,
-which calibrates the 384 MB context estimate; 3 against 4 workers).
+The end of Round 17 in `tsfactor_handoff.md` ("NOT VERIFIED", "NOT DONE /
+IDEAS"). First: Gord's TESTPLAN_R13 results (Ctrl-C under `| tee` on his
+card, with and without `tee -i`; the auto line on his card; a hangup).

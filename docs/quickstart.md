@@ -62,9 +62,11 @@ The factor lines in `cpu.results.txt` are skipped. Each `s u279` line is
 scanned from 280 up to its factor (or to the Swan bound r/3). No `-u` is
 needed because every line carries its degree.
 
-tsfactor_gpu works on several survivors at once (version 1.3 on: three if
-they leave 1 GB of the GPU's memory free, else two, else one; `--workers
-N` chooses).  The workers take turns: one scans on the GPU while the
+tsfactor_gpu works on several survivors at once (version 1.4: four if they
+leave 1 GB of the GPU's memory free, else three if they do, else two, else
+one; `--workers N` chooses).  On an 8 GB card that is three; four fit
+there too, and were 10% faster in one test, if the desktop needs little
+GPU memory.  The workers take turns: one scans on the GPU while the
 others wait for their gcds on the CPU, so the GPU is not idle during gcds.
 Each worker needs its own GPU memory, about 1.7 GB at r = 136279841.
 The memory is checked once, before the workers start, and a `--workers N`
@@ -92,10 +94,19 @@ file and resumes the checkpointed survivors first.
   r = 74207281 and s=9788851).
 * **Skipping a survivor:** leave it out of the list or the `--range`. Its
   checkpoint is kept for later, and the program says so.
+* **Keeping a log:** `./tsfactor_gpu ... 2>&1 | tee -i -a gpu.log`.  The
+  `-i` keeps tee running through the Ctrl-C, so the log gets the wind-down
+  too (checkpoints written, the summary).  Without it the log ends at the
+  Ctrl-C, but the run still stops as above (from version 1.4; before, the
+  closed pipe ended it in mid-block, without its checkpoints).  Closing the
+  terminal stops a run the same way, unless it was started under `nohup`
+  (or runs in tmux or screen).
 * **Small checkpoints:** past degree 100000 a `.ckps` (17 MB) is written
   next to each `.ckpt` (~700 MB on a GPU).  It resumes on any machine,
-  GPU or CPU, just more slowly (minutes).  To park a survivor cheaply,
-  delete its `.ckpt*` files and keep the `.ckps*`.
+  GPU or CPU, just more slowly: the table is rebuilt first, about 2 minutes
+  per million degrees on an RTX 2070 SUPER (20 minutes at degree 9.6
+  million).  To park a survivor cheaply, delete its `.ckpt*` files and keep
+  the `.ckps*`.
 * **Handing a survivor over** (for instance after irred showed it
   reducible): give the `.ckps` to someone else.  They run it as a list:
 
@@ -137,7 +148,7 @@ irred_cpu.
     --maxd D           stop each s after degree D ("s uD")
     --intervals N      stop each s after N gcds ("s uD")
     --workers N|auto   N survivors at once (tsfactor_gpu: sharing the GPU;
-                       its default, auto, picks 3, 2 or 1 by GPU memory)
+                       its default, auto, picks 4, 3, 2 or 1 by GPU memory)
     --stdin-timeout N  stream mode: read standard input as it arrives
     --out PREFIX       PREFIX.results.txt, checkpoints PREFIX_r*_s*.ckpt
     --version, --help

@@ -81,8 +81,8 @@ Some code may have been inspired by:
 
 // Version.  The fingerprint of a tuning record starts with this, so a
 // checkpoint tuned by another round is re-tuned when resumed.
-#define TS_ROUND 16
-#define TS_ROUND_STR "round 16"
+#define TS_ROUND 17
+#define TS_ROUND_STR "round 17"
 
 // ---------------------------------------------------------------------------
 // error checking: configuration, event log, statistics, fault injection
@@ -1344,6 +1344,27 @@ static void on_signal(int sig) {
             _exit(130);
         }
         g_sigint = 1;
+    }
+    g_stop = 1;
+}
+
+// Round 17: the output closed.  "tsfactor_gpu ... 2>&1 | tee log" and Ctrl-C
+// (Gord's R12 tee.log): the shell's SIGINT reaches tee as well, which dies at
+// once, and the next line written to the pipe raised SIGPIPE, whose default
+// action ended the process in the middle of its block -- no checkpoint, the
+// workers likewise.  A closed output now stops the run as an interrupt does
+// (the block or gcd in progress finishes, the checkpoint is written); later
+// writes fail with EPIPE, which nothing needs.  It does not count as a first
+// Ctrl-C.  One note, for when stderr still reaches a terminal ("| head").
+static volatile sig_atomic_t g_sigpipe = 0;
+static void on_sigpipe(int) {
+    if (!g_sigpipe) {
+        g_sigpipe = 1;
+        static const char m[] = "\n[output closed (SIGPIPE): stopping as "
+                                "after an interrupt; the checkpoint is "
+                                "written]\n";
+        ssize_t w = write(2, m, sizeof m - 1);
+        (void)w;
     }
     g_stop = 1;
 }
@@ -4378,9 +4399,11 @@ static void ts_usage(TsPlatform &PL, int status = 1) {
         "                  tsfactor_gpu: the workers share the GPU, taking\n"
         "                  turns: one scans while the others wait for their\n"
         "                  gcds on the CPU (~1.7 GB of GPU memory each at\n"
-        "                  m=44).  Default (auto): 3 if they leave 1 GB of the\n"
-        "                  GPU's memory free, else 2, else 1, and no more than\n"
-        "                  there are survivors.  More than fit are refused\n"
+        "                  m=44).  Default (auto): 4 if they leave 1 GB of the\n"
+        "                  GPU's memory free (and the CPU has 8 threads or\n"
+        "                  more), else 3 if they do, else 2, else 1, and no\n"
+        "                  more than there are survivors.  More than fit are\n"
+        "                  refused\n"
         "  --no-gpu-turns  GPU workers use the GPU at the same time\n"
         "  --watchdog-mins N   stop (exit status 3) after N minutes without\n"
         "                  progress on a survivor (default 60; 0 = off)\n"
@@ -5069,8 +5092,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         exit(1);
     }
     // round 16: without --workers, tsfactor_gpu on a GPU chooses (--workers
-    // auto: 3 if they leave 1 GB of the card free, else 2 or 1 -- decided
-    // after the tuning, below); otherwise one process.  --selftest
+    // auto: 4 if they leave 1 GB of the card free (round 17), else 3 if they
+    // do, else 2 or 1 -- decided after the tuning, below); otherwise one
+    // process.  --selftest
     // and --bench use one device in this process.  tsfactor_cpu's auto: 1.
     if (workers == 0) workers = PL.auto_workers() ? -1 : 1;
     if (workers == -1 && (!PL.device_after_fork() || do_selftest || do_bench))
@@ -5884,7 +5908,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         auto each = [&](const DevTune &d, int mm) {
             return (double)d.fixed_b + tab(d, mm) + CTX;
         };
-        double head = KEEP;            // left free for others (auto's 3: 1 GB)
+        double head = KEEP;            // left free for others (auto's 3rd, 4th: 1 GB)
         auto kept = [&](int n) { return (gpu_turns ? 1 : n) * RB + head; };
         auto need = [&](const DevTune &d, int n, int mm) {
             return n * each(d, mm) + kept(n);
@@ -5913,24 +5937,27 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         };
         const char *why = "";
         if (w_auto) {
-            // 3 workers per GPU if they leave 1 GB of it free for other
-            // programs (Gord's R11 step 3: 3 were the fastest on his 8 GB
-            // card -- with the round-16 table they take ~5.2 GB of it),
-            // else 2, else 1; and no more than there are survivors
+            // 4 workers per GPU if they leave 1 GB of it free for other
+            // programs, else 3 if they do, else 2, else 1; and no more than
+            // there are survivors.  Gord's R11 step 3: 3 were the fastest
+            // that fitted his 8 GB card; R12 step 4 (round 17): with the
+            // round-16 table 4 fit, and were 10% faster than 3 (43.3 against
+            // 47.9 min) -- but leave less than 1 GB on that card, so it
+            // keeps 3.  The 4th only with 2 CPU threads or more per worker
+            // for the gcds (--gcd-mt automatic: 3 each on 12 threads).
             const int nd = devs.empty() ? 1 : (int)devs.size();
-            workers = 3 * nd;
+            const unsigned hcw = std::thread::hardware_concurrency();
+            workers = (hcw >= 8u * (unsigned)nd ? 4 : 3) * nd;
             if (!sin_open && queue.size() < (size_t)workers) {
                 workers = queue.size() ? (int)queue.size() : 1;
                 why = "survivors";
             }
-            if (workers > 2 * nd) {
-                head = 1024.0 * 1048576;
-                if (!fits_all(workers)) {
-                    workers = 2 * nd;
-                    why = "room";
-                }
-                head = KEEP;
+            head = 1024.0 * 1048576;
+            while (workers > 2 * nd && !fits_all(workers)) {
+                workers--;
+                why = "room";
             }
+            head = KEEP;
             while (workers > 1 && !fits_all(workers)) {
                 workers--;
                 why = "memory";
@@ -5945,7 +5972,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
             else if (!strcmp(why, "room"))
                 fprintf(stderr, "workers: %d (automatic: %d would leave less "
                         "than 1 GB of the GPU's memory free; --workers N to "
-                        "choose)\n", workers, 3 * nd);
+                        "choose)\n", workers, workers + 1);
             else
                 fprintf(stderr, "workers: %d (automatic: %d would not fit in "
                         "the GPU's free memory; --workers N to choose)\n",
@@ -6045,6 +6072,16 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     sa.sa_handler = on_signal;
     sigaction(SIGINT, &sa, nullptr);
     sigaction(SIGTERM, &sa, nullptr);
+    // Round 17: a hangup (the terminal closed) stops the run as SIGTERM
+    // does, unless it is ignored (nohup): then it stays ignored.  A closed
+    // output (SIGPIPE) likewise: see on_sigpipe.  The workers inherit both.
+    struct sigaction ohup;
+    if (sigaction(SIGHUP, nullptr, &ohup) == 0 && ohup.sa_handler != SIG_IGN)
+        sigaction(SIGHUP, &sa, nullptr);
+    struct sigaction spp;
+    memset(&spp, 0, sizeof spp);
+    spp.sa_handler = on_sigpipe;
+    sigaction(SIGPIPE, &spp, nullptr);
 
     // --workers: fork them; the parent dispatches and waits
     WorkShared *WS = nullptr;
@@ -6113,6 +6150,9 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                     if (WIFEXITED(st) && WEXITSTATUS(st) == 3) fatal = true;
                     else if (WIFEXITED(st) && WEXITSTATUS(st) == 1)
                         fatal = iofail = true;     // cannot write results
+                    else if (WIFEXITED(st) && WEXITSTATUS(st) == 5)
+                        g_stop = 1;   // interrupted (round 17: perhaps by
+                                      // a closed output): stop them all
                     else if (WIFEXITED(st) && WEXITSTATUS(st) == 4) {
                         nsetup_fail++;
                         if (alive > 0)
@@ -6126,7 +6166,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
                 }
             };
             u64 sv, sk;
-            while (!fatal && next_item(sv, sk) == 1) {
+            while (!fatal && !g_stop && next_item(sv, sk) == 1) {
                 WorkRec rec = {sv, sk};
                 for (;;) {
                     if (send(sp[0], &rec, sizeof rec, MSG_NOSIGNAL) ==
@@ -6344,6 +6384,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
     };
     if (wsock >= 0) {                      // a worker: survivors from the parent
         for (;;) {
+            if (g_stop) { interrupted = true; break; }   // e.g. SIGPIPE
             WorkRec rec;
             ssize_t n = recv(wsock, &rec, sizeof rec, 0);
             if (n < 0 && errno == EINTR) {
@@ -6360,6 +6401,7 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         u64 sv, sk;
         int rc;
         while ((rc = next_item(sv, sk)) == 1) {
+            if (g_stop) { interrupted = true; break; }   // e.g. SIGPIPE
             int st = run_s(sv, sk);
             if (st == 1) { interrupted = true; break; }
             if (st == 2) { ec_fatal = true; break; }
@@ -6446,8 +6488,11 @@ static int ts_main(int argc, char **argv, TsPlatform &PL) {
         fflush(nullptr);
         pool.stop_nowait();
         unlock_prefix();
-        std::_Exit(0);             // workers may hold NTL state; skip
-    }                              // static teardown entirely
+        // workers may hold NTL state; skip static teardown entirely.  A
+        // worker says "interrupted" with status 5 (round 17): it may have
+        // been stopped by its own SIGPIPE, which its parent did not see
+        std::_Exit(g_worker ? 5 : 0);
+    }
     pool.stop();          // joins workers: nothing can be in the hook now
     PL.gcd_hook_fini();
     G.fini();

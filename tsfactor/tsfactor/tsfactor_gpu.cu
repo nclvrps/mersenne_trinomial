@@ -90,10 +90,13 @@ Some code may have been inspired by:
 // interruptible table rebuild, TSFACTOR_ARGS gone.
 // 1.3 (round 16): the h-table a ring of m+1 residues (half the memory),
 // --workers auto, the default on a GPU (3 if they leave 1 GB free, else 2
-// or 1), the workers' memory decided once by the tuner's measurement (WSL2
+// or 1; 4 from round 17), the workers' memory decided once by the tuner's measurement (WSL2
 // hides the other workers from each one's own figure), "(s = ...)" on the
 // -v "Current q" lines of workers.
-#define TSFACTOR_GPU_VERSION "1.3"
+// 1.4 (round 17): Ctrl-C under "| tee" (a closed output, SIGPIPE) and a
+// hangup stop the run as an interrupt does, with its checkpoints;
+// --workers auto up to 4 per GPU (when they leave 1 GB free).
+#define TSFACTOR_GPU_VERSION "1.4"
 #include "ts_cpu.h"     // the CPU backend: checked against TsGPU by --selftest
 
 // ---------------------------------------------------------------------------

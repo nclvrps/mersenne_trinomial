@@ -392,6 +392,10 @@ consistent from 40 to 55.)
 - **The survival law.** S(k), the fraction with no factor of degree ≤ k, is C/(k + 1/2) within 0.2% from k = 24 to 4,096, and within the noise beyond, with C = 1.7784 ± 0.0005. That is 16/9 = 1.7778 within about one standard error.
 - **The rest follows.** The share with least degree d is p(d) = S(d − 1) − S(d) = C/(d² − 1/4) exactly. The hazard is p(d)/S(d − 1) = 1/(d + 1/2), which equals 1 − e^(−1/d) to O(1/d³). So the table above and the (16/9)/d² tail are the same law.
 - **Below d ≈ 24 no smooth formula fits.** The hazard swings degree by degree with the arithmetic of GF(2^d). For example, at d = 8 it is 25% below 1/(d + 1/2), and at d = 9 18% above. Some irreducibles can never divide a trinomial: x⁴ + x³ + x² + x + 1's roots have order 5, but 1 + β is a root of x⁴ + x³ + 1, of order 15.
+- **Where C comes from** (2026-12-06; tsfactor's handoff, Round 17). For random polynomials, S(k) = ∏_{d ≤ k} (1 − 2^−d)^I(d) = e^−γ/(k + 1/2) · (1 − 1/(24(k + 1/2)²) + …): Mertens' theorem for polynomials. So the (k + 1/2) and the hazard 1 − e^(−1/d) are the random-polynomial law, and trinomials follow it times R = C·e^γ = 3.1674 ± 0.0009 (the "3.17×" below).
+  - R is set by the small degrees. An irreducible whose root β has order e divides x^r + x^s + 1 exactly when s ≡ t (mod e), with β^t = 1 + β^r, if 1 + β^r is a power of β; otherwise it never divides one.
+  - These residue classes reproduce the probdist counts exactly for every degree ≤ 20 and all ten exponents.
+  - 16/9 is 1.2 standard errors from the estimate, and nothing in this structure singles it out.
 
 **How many primitive trinomials to expect.** For r = 136279841, a Mersenne exponent, irreducible and primitive are the same thing.
 - **The survivors are 3.17× what a random polynomial would give.** After d=54 they are 3.266% of all s ≤ r/2. A random polynomial would be free of factors of degree ≤ 54 with probability ∏_{k ≤ 54} (1 − 2^−k)^I(k) = 1.030%.

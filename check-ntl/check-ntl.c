@@ -62,6 +62,18 @@
   * --version, --help, and also --verbose as an alternate for -v
 */
 
+/* Version 1.04   2026-12-06
+
+  * a malformed line is an error, where 1.01-1.03 hung or misread:
+    - a line with s and k but no factor: the search for the next 'p'
+      read on into the following line (whose s was then never checked),
+      or never ended at the end of the file (a truncated file)
+    - a factor with more hexadecimal digits than its degree allows
+      overflowed its buffer; one with fewer read past its end
+    - "P" or uppercase digits, or other text after the factor
+  * the usage example "< (zcat ...)" corrected
+*/
+
 /* Certificate files created by Brent et al. in 2016 and earlier
    are suitable for input to this program.
 
@@ -141,7 +153,7 @@ usage (int status)
   fprintf (stderr, "   --version            version\n");
   fprintf (stderr, "   -h, --help, -?       this help text\n");
   fprintf (stderr, "\nExamples:\n");
-  fprintf (stderr, "   ./check-ntl 74207281 < (zcat i74207281.log-ext.gz)\n");
+  fprintf (stderr, "   ./check-ntl 74207281 <(zcat i74207281.log-ext.gz)\n");
   fprintf (stderr, "   zcat i74207281.log-ext.gz | ./check-ntl 74207281\n");
   fprintf (stderr, "   ./check-ntl 74207281 i74207281.log-ext\n");
   fprintf (stderr, "\n");
@@ -161,6 +173,8 @@ main (int argc, char *argv[])
   int verbose = 0;
   char str[12];
   FILE *fp;
+  int c;
+  unsigned long i;
 
   while (argc > 1 && argv[1][0] == '-')
     {
@@ -171,7 +185,7 @@ main (int argc, char *argv[])
         }
       else if (strcmp (argv[1], "--version") == 0)
         {
-          fprintf (stderr, "check-ntl version 1.03 (2026)\n");
+          fprintf (stderr, "check-ntl version 1.04 (2026)\n");
           exit (EXIT_SUCCESS);
         }
       else if (strcmp (argv[1], "-v") == 0 || strcmp (argv[1], "--verbose") == 0)
@@ -199,7 +213,7 @@ main (int argc, char *argv[])
       fp = fopen (argv[2], "r");
       if (!fp)
         {
-          printf ("Unable to open file %s\n", argv[2]);
+          fprintf (stderr, "Unable to open file %s\n", argv[2]);
           exit (EXIT_FAILURE);
         }
     }
@@ -235,12 +249,39 @@ main (int argc, char *argv[])
       if (alloc < n + 1)
         {
           factor = (char*) realloc (factor, (n + 1) * sizeof (char));
-          alloc = n;
+          alloc = n + 1;
         }
-      while (fgetc (fp) != 'p');
-      if (fscanf (fp, "%s", factor) != 1)
+      /* the factor: 'p' and exactly n hexadecimal digits (0-9, a-f), on
+         the same line as s and k, and nothing after them on that line */
+      do
+        c = fgetc (fp);
+      while (c == ' ' || c == '\t');
+      if (c != 'p')
         {
-          fprintf (stderr, "Error while reading factor\n");
+          fprintf (stderr, "Error while reading factor of s=%lu (line %lu): "
+                   "no \"p\" after the degree\n", s, trinomial);
+          exit (1);
+        }
+      for (i = 0; (c = fgetc (fp)) != EOF; i++)
+        {
+          if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            break;
+          if (i >= n)
+            {
+              fprintf (stderr, "Error while reading factor of s=%lu (line "
+                       "%lu): more than %lu hexadecimal digits for degree "
+                       "%lu\n", s, trinomial, n, k);
+              exit (1);
+            }
+          factor[i] = (char) c;
+        }
+      while (c == ' ' || c == '\t' || c == '\r')
+        c = fgetc (fp);
+      if (i != n || (c != '\n' && c != EOF))
+        {
+          fprintf (stderr, "Error while reading factor of s=%lu (line %lu): "
+                   "%s\n", s, trinomial, i != n ? "too few hexadecimal "
+                   "digits for its degree" : "unexpected text after it");
           exit (1);
         }
       factor[n] = '\0';

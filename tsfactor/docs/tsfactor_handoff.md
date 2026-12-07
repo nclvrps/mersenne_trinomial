@@ -1,11 +1,11 @@
 # tsfactor: synthesis of factor.cpp + trinomial_scan — handoff document
 
-The complete record of tsfactor, rounds 1–16 (newest at the end).  This
+The complete record of tsfactor, rounds 1–17 (newest at the end).  This
 file is the durable cross-session reference; update it every round.  Parts
 A–E are round 1's design and are kept as written; later rounds say where
 they changed things.
 
-Pipeline (as of round 16; was coarse_sieve_wide → tsfactor → factor.cpp):
+Pipeline (as of round 17; was coarse_sieve_wide → tsfactor → factor.cpp):
 
     coarse_sieve (GPU)            every factor of degree <= 55
         -> out55.survivors.txt    one s per line (~3% of the s)
@@ -13,7 +13,7 @@ Pipeline (as of round 16; was coarse_sieve_wide → tsfactor → factor.cpp):
                                   --intervals 1), --workers N on one machine
         -> PREFIX.results.txt     "s d p<hex>" (least factor) | "s uD"
     tsfactor_gpu (GPU stage)      from D+1 to the factor or the Swan bound;
-                                  up to 3 workers on one GPU by default (round 16)
+                                  up to 4 workers on one GPU by default (rounds 16-17)
         -> PREFIX.results.txt     "s d p<hex>" | "s primitive"/"s irreducible"
     irred_gpu / irred_cpu         independent check of any primitive candidate
     check-ntl                     verifies every reported factor divides
@@ -2875,3 +2875,149 @@ NOT DONE / IDEAS
   - The schedule's G with workers (above).
   - After its last gcd a worker waits for the turn even when it only needs
     CanZass and the result line (from round 15).
+
+## Round 17 (Ctrl-C under a pipe; 4 workers when they fit; the survival constant; 1.4)
+
+From Gord's TESTPLAN_R12 logs and NOTES (`logs/TESTPLAN_R12/`, with
+tee.log and restart_16649250.log) and his message of 2026-12-06.
+Versions: tsfactor_cpu / tsfactor_gpu 1.4 (TS_ROUND 17).
+
+WHAT GORD'S RUNS OF ROUND 16 SHOWED  (RTX 2070 SUPER 8 GB, 12 threads, WSL2)
+  - Steps 1-2: nvcc builds (no warning), versions 1.3; every suite PASS on
+    both builds.
+  - Step 3, the ring against round 15 (one survivor, m = 42): 51.8 s
+    against 52.0 s, squares/products 11.4 against 11.5 s, results equal;
+    "h-table 699 MB" against "h-tables 1365 MB".  Same speed, half the
+    memory.
+  - Step 4, the 211 survivors of 0..6000 from degree 55 (one process:
+    101.6-102.0 min in R10):
+        auto (3 workers, m = 42)      47.9 min  (2.13x one process)
+        --workers 4 (m = 44)          43.3 min  (2.35x; 9.5% less time)
+        --workers 5                   refused at once, "--workers 4 fits"
+        one survivor                  "workers: 1 (automatic: 1 survivor)"
+    Each of 4 workers still waited for the GPU only 6-14% of the time.
+  - The budget against nvidia-smi (8192 MiB card; "leave" is the budget's
+    prediction, one process its own "still free"):
+        run              used    free   predicted   free - predicted
+        1 process (42)   2886    5306   5979        -673 (WSL2 hides the desktop)
+        2 workers (42)   4205    3987   4117        -130
+        3 workers (42)   5533    2659   2423        +236
+        4 workers (44)   7016    1176    599        +577
+    Readings by eye at some moment of each run; the desktop's share moves
+    by hundreds of MB.  The 384 MB context estimate errs on the safe side
+    for 3-4 workers; nothing to change.
+  - Step 5: every "Current q" line of workers tagged "(s = ...)".
+  - Step 6, --sched-G 700 with 3 workers: 49.5 min, 3.2% slower than the
+    measured G (more gcds: 91-93 per worker against 80-81).  The schedule
+    keeps G as measured, workers or not.
+  - restart_16649250.log: s = 16649250 has a factor of degree 9646574
+    (Gord).  His last .ckpt resumed it in 817 s; the .ckps alone (degree
+    9644134) in 3299 s, 1224 s of it the table rebuild; "16649250
+    u9509607" in 3021 s, 1212 s rebuilding.  0.127 ms per squaring, about
+    2.1 minutes per million degrees on his card.
+  - tee.log: "tsfactor_gpu ... 2>&1 | tee -a dbig.log" and one Ctrl-C ended
+    the program at once: one .ckpt for one worker, no .ckps (with
+    --ckps-threshold 0), dbig.lock left.  Without the pipe the same run
+    wound down as it should.
+  - check-ntl is GPL (2003, Zimmermann and Brent); Gord's 1.03 takes a file
+    name.
+
+CHANGES
+  1. A closed output stops the run as an interrupt does (on_sigpipe).
+     - Why tee.log happened: Ctrl-C sends SIGINT to the whole foreground
+       pipeline, tee included, and tee dies at once.  tsfactor handled its
+       SIGINT and printed "[interrupt: ...]" -- to the pipe, whose reader
+       was gone -- and SIGPIPE's default action ended it there, in the
+       middle of a block; each worker likewise.
+     - Now SIGPIPE sets g_stop, as SIGTERM does (it does not count as a
+       first Ctrl-C).  The block or gcd in progress finishes, the
+       checkpoints are written, the lock is released, status 0; the
+       writes that fail meanwhile fail with EPIPE, harmlessly.  One note
+       goes to stderr, for when it still reaches a terminal ("| head"):
+       "[output closed (SIGPIPE): stopping as after an interrupt; the
+       checkpoint is written]".
+     - A worker that stops by an interrupt exits with status 5 (was 0).
+       Its parent may not have seen the signal (a worker's own SIGPIPE),
+       so status 5 sets the parent's g_stop: it stops handing out
+       survivors and sends the others SIGTERM.  The dispatch loop now also
+       checks g_stop itself, and a process checks it before taking the next
+       survivor.  The parent's summary then says "interrupted (N
+       workers)", not "done".
+     - A hangup (SIGHUP: the terminal closed, an ssh connection lost) stops
+       the run the same way, unless SIGHUP was ignored at the start
+       (nohup): then it stays ignored.  It used to end the run at once.
+     - To keep the wind-down in a log: "2>&1 | tee -i -a log" (tee -i
+       ignores SIGINT and reads to the end).  quickstart.md says so.
+  2. --workers auto: 4 per GPU if they leave 1 GB of it free, else 3 if
+     they do, else 2, else 1 (and never more than there are survivors).
+     The 4th only when the CPU has 8 threads or more per GPU, so that each
+     gcd keeps 2 threads (--gcd-mt automatic: ceil(11/4) = 3 each on 12).
+     On Gord's card the budget leaves ~600 MB with 4 at m = 44, so auto
+     stays at 3 there and says "workers: 3 (automatic: 4 would leave less
+     than 1 GB of the GPU's memory free; --workers N to choose)".
+     --workers 4 there is his choice: 10% faster, ~1.2 GB really left.
+  3. Versions 1.4; checkpoints unchanged (round-16 files resume).
+
+THE SURVIVAL CONSTANT (analysis only; experiments in the round-17 report)
+  - Random polynomials over GF(2): S_rand(k) = prod_{d<=k} (1 - 2^-d)^I_d
+    = e^(-H_k) (1 + O(k 2^(-k/2))), from prod_P (1 - u^deg P)^-1 = 1/(1 -
+    2u); so S_rand(k) = e^-gamma / (k + 1/2) (1 - 1/(24 (k + 1/2)^2) + ...)
+    -- Mertens' theorem for polynomials (seven digits from k = 32).  Its
+    hazard is 1 - e^(-1/d) to O(2^(-d/2)).  Round 16's law S(k) = C / (k +
+    1/2) is this law, times R = C e^gamma = 3.1674 +- 0.0009.
+  - R comes from small degrees.  An irreducible P whose root b has order e
+    divides x^r + x^s + 1 exactly for s = t_P (mod e), b^t_P = 1 + b^r, if
+    1 + b^r is a power of b, and never otherwise (x^4 + x^3 + x^2 + x + 1;
+    12 of the 30 of degree 8; 22,885 of the 52,377 of degree 20).  Sieving
+    every s < r/2 with these classes reproduces Gord's probdist counts for
+    every degree <= 20 and all ten exponents exactly (170 million
+    trinomials).  Exact shares over all s, the same for every r: k = 1..8:
+    1, 2/3, 10/21, 8/21, 200/651, 520/1953, 56680/248031, 28340/136017; R(k)
+    = 4, 32/9, 3.317, 3.221, 3.142, 3.138, 3.102, 3.180, then ~3.17 from k ~
+    24 (data).
+  - Degrees with 2^d - 1 prime give slightly more factors than random
+    polynomials, composite ones mostly fewer (-29% at d = 4, -4% at d =
+    20).  The expected number per degree is the same for every r (r only
+    permutes the roots of each order), and the survival past k = 8 is
+    consistent across the ten r (chi-squared p 0.16-0.93).
+  - 16/9 means R = 3.1664, 1.2 standard errors away; nothing in the
+    structure singles it out.  About 6 times the data, or the exact local
+    product to d ~ 30, would tell.
+
+PROPOSED SEPARATELY (check-ntl_1.04.patch, not in this round's patch)
+  - check-ntl 1.03 read the factor with "while (fgetc(fp) != 'p');" and an
+    unbounded "%s", as 1.01 did: a line with s and k but no factor took the
+    next line's factor, and that line's s was never checked (rc 0); a
+    truncated last line, or "P", made it loop for ever at the end of the
+    file; a factor longer than its degree allows overflowed the buffer.
+    1.04 reads "p" and exactly 1 + k/4 lowercase hex digits on the same
+    line, else an error; the usage example "< (zcat ...)" corrected.  The
+    same output as 1.03 on tsfactor results files (r = 4423, 9689).
+
+VALIDATION (sandbox: tsfactor_cpu, and tsfactor_gpu as the emulation
+build; logs in logs/round17/)
+  - Before the fix, ts_lines' new tests reproduce tee.log on round 16's
+    binary: status 141, the .lock left, "done" from the parent of workers
+    whose output was closed.  After it: status 0, checkpoints written, the
+    rerun equal to an uninterrupted run, on both builds, one process and
+    workers.
+  - SIGHUP: a run stops with its checkpoints; under nohup it finishes.
+  - --workers auto with 4 (a build with the thread condition lowered: the
+    sandbox has 2 threads): 8000 MB free 4, 2000 MB 3 ("4 would leave less
+    than 1 GB"), 1500 MB 2, 500 MB 1, 3 survivors 3.  The suite itself
+    expects 4 only where getconf _NPROCESSORS_ONLN >= 8.
+
+NOT VERIFIED
+  - Not on a real GPU: Ctrl-C under "| tee" with the CUDA build and real
+    workers (TESTPLAN_R13 step 3).
+
+NOT DONE / IDEAS
+  - A .ckps resume costs ~2 minutes per million degrees (the rebuild from
+    x).  Storing y = x^(2^k) in it as well (17 MB more) would cut that to
+    the table's m(m-1)/2 products (~2-3 minutes at any depth), but the
+    scan never holds y (the table holds the symmetric functions of the m
+    conjugates), so keeping it current costs a squaring per degree (~1.2%).
+    Not worth it for a fallback file.
+  - After its last gcd a worker waits for the turn even when it only needs
+    CanZass and the result line (from round 15).
+

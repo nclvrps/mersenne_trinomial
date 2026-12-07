@@ -6,7 +6,9 @@
 #   (--stdin-timeout); --workers (round 15: on the GPU build too, with
 #   its turns, --device lists and the memory check; round 16: --workers
 #   auto, the memory budget, the "(s = ...)" tag of -v); lines of any
-#   length (round 14).  See parse_sline and ts_main in ts_core.h.
+#   length (round 14); round 17: Ctrl-C when the output is a pipe ("2>&1 |
+#   tee log", whose tee dies first), and a reader that leaves ("| head").
+#   See parse_sline and ts_main in ts_core.h.
 #
 #   ./ts_lines.sh TSFACTOR        (tsfactor_cpu or tsfactor_gpu)
 #
@@ -190,12 +192,18 @@ if "$T" --version | grep -q "CUDA emulation"; then
   EMUL_FREE_MB=1100 "$T" $C $S -u 5 --workers 4 --out $W/wb4 > /dev/null 2> $W/wb4.err; rc=$?
   [ $rc = 1 ] && grep -q "4 workers do not fit" $W/wb4.err && grep -q -- "--workers 2 fits" $W/wb4.err \
     || bad "--workers 4 in 1100 MB: rc=$rc $(head -c 300 $W/wb4.err)"
-  # --workers auto: 3 if they leave 1 GB free, else 2, else 1 (at r = 4423
+  # --workers auto: 4 if they leave 1 GB free (round 17; with 8 CPU threads
+  # or more, else 3 at most), else 3 if they do, else 2, else 1 (at r = 4423
   # a worker is its context, ~384 MB), and no more than there are survivors
+  aw=$([ "$(getconf _NPROCESSORS_ONLN)" -ge 8 ] && echo 4 || echo 3)
   EMUL_TOTAL_MB=8192 EMUL_FREE_MB=8000 "$T" $C $S -u 5 --workers auto --out $W/wa3 > /dev/null 2> $W/wa3.err; rc=$?
   cmp -s <(sort -n $W/wa3.results.txt) $W/ref.sorted && [ $rc = 0 ] &&
-    grep -q "^workers: 3 (automatic; " $W/wa3.err &&
-    grep -q "done (3 workers)" $W/wa3.err || bad "--workers auto, 8000 MB free: rc=$rc $(grep '^workers' $W/wa3.err)"
+    grep -q "^workers: $aw (automatic; " $W/wa3.err &&
+    grep -q "done ($aw workers)" $W/wa3.err || bad "--workers auto, 8000 MB free: rc=$rc $(grep '^workers' $W/wa3.err)"
+  # 2000 MB free: 4 would leave less than 1 GB (2384 - 4 x 384), 3 do not
+  EMUL_TOTAL_MB=8192 EMUL_FREE_MB=2000 "$T" $C $S -u 5 --workers auto --range 0-1000 --out $W/wa4 > /dev/null 2> $W/wa4.err
+  if [ $aw = 4 ]; then w4="^workers: 3 (automatic: 4 would leave less than 1 GB"; else w4="^workers: 3 (automatic; "; fi
+  grep -q "$w4" $W/wa4.err || bad "--workers auto, 2000 MB free: $(grep '^workers' $W/wa4.err)"
   EMUL_TOTAL_MB=16384 EMUL_FREE_MB=1500 "$T" $C $S -u 5 --workers auto --range 0-1000 --out $W/wa2 > /dev/null 2> $W/wa2.err
   grep -q "^workers: 2 (automatic: 3 would leave less than 1 GB" $W/wa2.err || bad "--workers auto, 1500 MB free: $(grep '^workers' $W/wa2.err)"
   EMUL_TOTAL_MB=16384 EMUL_FREE_MB=500 "$T" $C $S -u 5 --workers auto --range 0-1000 --out $W/wa1 > /dev/null 2> $W/wa1.err; rc=$?
@@ -204,7 +212,7 @@ if "$T" --version | grep -q "CUDA emulation"; then
   EMUL_TOTAL_MB=8192 EMUL_FREE_MB=8000 "$T" $C $W/one.txt -u 5 --workers auto --out $W/wa0 > /dev/null 2> $W/wa0.err; rc=$?
   [ $rc = 0 ] && grep -q "^workers: 1 (automatic: 1 survivor to do)" $W/wa0.err && ! grep -q "^worker 1:" $W/wa0.err &&
     [ "$(cat $W/wa0.results.txt)" = "$(grep -E "^$(cat $W/one.txt) " $W/ref.sorted)" ] || bad "--workers auto, one survivor: rc=$rc"
-  note "the workers' budget: 4 refused in 1100 MB (2 fit); auto: 3 with 1 GB to spare, else 2, else 1 (in-process); 1 for one survivor"
+  note "the workers' budget: 4 refused in 1100 MB (2 fit); auto: $aw with 1 GB to spare (2000 MB: 3), else 2, else 1 (in-process); 1 for one survivor"
 fi
 # round 16: -v with --workers tags each "Current q" line with its s (the
 # workers' lines interleave); one process does not
@@ -237,6 +245,49 @@ if grep -q "^interrupted (2 workers)" $W/ir1.err; then
   note "--workers 2 interrupted ($nck checkpoint files), then finished: results == reference, no file left"
 else
   note "--workers 2: finished before the interrupt (a fast machine): results == reference"
+fi
+# round 17: the same through a pipe, as "2>&1 | tee log" and Ctrl-C (Gord's
+# R12 tee.log).  The SIGINT reaches tee too, which dies at once, and the next
+# line written raised SIGPIPE, which used to end tsfactor in mid-block
+# (status 141, no checkpoint, the .lock file left).  A closed output now
+# stops the run as an interrupt does.
+for wk in 1 2; do
+  set -m
+  ( "$T" $C2 --workers $wk -v --out $W/tp$wk; echo $? > $W/tp$wk.rc ) 2>&1 | tee $W/tp$wk.log > /dev/null &
+  PG=$(ps -o pgid= $! | tr -d ' ')
+  sleep $dly; kill -INT -$PG 2>/dev/null; { wait; } 2>/dev/null
+  set +m
+  rc=$(cat $W/tp$wk.rc 2>/dev/null)
+  nck=$(ls $W/tp${wk}_r${R2}_s* 2>/dev/null | wc -l)
+  lk=$([ -e $W/tp$wk.lock ] && echo " (.lock left)")
+  "$T" $C2 --workers $wk --out $W/tp$wk > /dev/null 2> $W/tp$wk.2.err
+  cmp -s <(sort -n $W/tp$wk.results.txt) <(sort -n $W/ir_ref.results.txt) && [ "$rc" = 0 ] && [ -z "$lk" ] &&
+    [ -z "$(ls $W/tp${wk}_r${R2}_s* 2>/dev/null)" ] || bad "Ctrl-C to \"2>&1 | tee\", --workers $wk: status $rc$lk, or the results differ"
+done
+note "Ctrl-C to \"tsfactor ... 2>&1 | tee\": status 0 (not 141, SIGPIPE), no .lock left ($nck checkpoint files with --workers 2); the rerun == reference"
+# ... and "| head": the reader leaves; every worker stops at its next line
+( "$T" $C2 --workers 2 -v --out $W/hd 2> $W/hd.err; echo $? > $W/hd.rc ) | head -3 > /dev/null
+rc=$(cat $W/hd.rc 2>/dev/null)
+"$T" $C2 --workers 2 --out $W/hd > /dev/null 2> $W/hd2.err
+[ "$rc" = 0 ] && grep -q "^\[output closed (SIGPIPE)" $W/hd.err && grep -q "^interrupted (2 workers)" $W/hd.err &&
+  cmp -s <(sort -n $W/hd.results.txt) <(sort -n $W/ir_ref.results.txt) || bad "-v | head -3: status $rc, $(tail -1 $W/hd.err)"
+note "-v | head -3: \"output closed (SIGPIPE)\", the workers stop with their checkpoints, status 0; the rerun == reference"
+# a hangup (the terminal closed) stops the run as an interrupt does; under
+# nohup it stays ignored and the run finishes
+"$T" $C2 --workers 2 --out $W/hu > /dev/null 2> $W/hu.err & P=$!
+sleep $dly; kill -HUP $P 2>/dev/null; wait $P; rc=$?
+nck=$(ls $W/hu_r${R2}_s* 2>/dev/null | wc -l)
+"$T" $C2 --workers 2 --out $W/hu > /dev/null 2> $W/hu2.err
+[ $rc = 0 ] && cmp -s <(sort -n $W/hu.results.txt) <(sort -n $W/ir_ref.results.txt) &&
+  [ -z "$(ls $W/hu_r${R2}_s* 2>/dev/null)" ] || bad "SIGHUP: status $rc, or the results differ"
+nohup "$T" $C2 --workers 2 --out $W/nh > /dev/null 2> $W/nh.err & P=$!
+sleep $dly; kill -HUP $P 2>/dev/null; wait $P; rc=$?
+[ $rc = 0 ] && grep -q "^done (2 workers)" $W/nh.err &&
+  cmp -s <(sort -n $W/nh.results.txt) <(sort -n $W/ir_ref.results.txt) || bad "SIGHUP under nohup: status $rc, $(tail -1 $W/nh.err)"
+if grep -q "^interrupted (2 workers)" $W/hu.err; then
+  note "SIGHUP: stopped as by an interrupt ($nck checkpoint files), the rerun == reference; under nohup it finished"
+else
+  note "SIGHUP: finished before the hangup (a fast machine); under nohup it finished"
 fi
 
 # bad lines are refused
