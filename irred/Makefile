@@ -24,11 +24,23 @@ CFLAGS  ?= -O3 -march=native -fopenmp
 WARN    = -Wall -Wextra
 B       = build
 NVCC    ?= nvcc
-NVFLAGS ?= -O3 -arch=native
+NVFLAGS ?= -O3 -arch=native -Xcompiler -march=native
 # headers shared with tsfactor (gf2_trin_sqr.cuh, cuda_emul.h)
 INC     = ../include
 EMUL_H  ?= $(INC)/cuda_emul.h
 HAVE_NVCC := $(shell command -v $(NVCC) >/dev/null 2>&1 && echo 1)
+
+NVFLAGS_FAT ?= -O3 -Xcompiler -march=native \
+  -gencode arch=compute_75,code=sm_75 \
+  -gencode arch=compute_80,code=sm_80 \
+  -gencode arch=compute_86,code=sm_86 \
+  -gencode arch=compute_89,code=sm_89 \
+  -gencode arch=compute_90,code=sm_90 \
+  -gencode arch=compute_100,code=sm_100 \
+  -gencode arch=compute_103,code=sm_103 \
+  -gencode arch=compute_120,code=sm_120 \
+  -gencode arch=compute_121,code=sm_121 \
+  -gencode arch=compute_120,code=compute_120
 
 CPU_ALL = $(B)/irred_cpu $(B)/irred_cpu_generic $(B)/irred_cpu_asan $(B)/ref $(B)/irred315 $(B)/irred020
 
@@ -79,6 +91,11 @@ $(B)/irred_gpu.o: irred/irred.c | $(B)
 
 $(B)/irred_gpu: $(B)/irred_gpu.o irred/irred_gpu.cu $(INC)/gf2_trin_sqr.cuh
 	$(NVCC) $(NVFLAGS) -I$(INC) -o $@ irred/irred_gpu.cu $(B)/irred_gpu.o \
+	    -lm -Xcompiler -fopenmp
+
+# Compile for all modern GPUs (takes longer)
+$(B)/irred_gpu_fat: $(B)/irred_gpu.o irred/irred_gpu.cu $(INC)/gf2_trin_sqr.cuh
+	$(NVCC) $(NVFLAGS_FAT) -I$(INC) -o $@ irred/irred_gpu.cu $(B)/irred_gpu.o \
 	    -lm -Xcompiler -fopenmp
 
 # the same under the CUDA emulation (g++ only)

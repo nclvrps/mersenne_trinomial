@@ -14,6 +14,18 @@ CXXFLAGS ?= -O2 -march=native -Wall -Wextra
 NVFLAGS  ?= -O3 -arch=native -Xcompiler -march=native
 INC       = -I. -Icommon
 
+NVFLAGS_FAT ?= -O3 -Xcompiler -march=native \
+  -gencode arch=compute_75,code=sm_75 \
+  -gencode arch=compute_80,code=sm_80 \
+  -gencode arch=compute_86,code=sm_86 \
+  -gencode arch=compute_89,code=sm_89 \
+  -gencode arch=compute_90,code=sm_90 \
+  -gencode arch=compute_100,code=sm_100 \
+  -gencode arch=compute_103,code=sm_103 \
+  -gencode arch=compute_120,code=sm_120 \
+  -gencode arch=compute_121,code=sm_121 \
+  -gencode arch=compute_120,code=compute_120
+
 vpath %.cpp . sieve cantor
 vpath %.cu  . sieve cantor stage2 scan
 vpath %.h   . common
@@ -72,6 +84,10 @@ gf2_dlog_selftest: gf2_dlog_selftest.cpp gf2_dlog.h gf2_wide_field.h gf2_wide_se
 # watchdog thread, round 8)
 coarse_sieve: coarse_sieve.cu gf2_wide_field.h gf2_wide_setup.h gf2_dlog.h
 	$(NVCC) $(NVFLAGS) -std=c++17 $(INC) -o $@ $< -Xcompiler -pthread
+
+# Compile for all modern GPUs (takes longer)
+coarse_sieve_fat: coarse_sieve.cu gf2_wide_field.h gf2_wide_setup.h gf2_dlog.h
+	$(NVCC) $(NVFLAGS_FAT) -std=c++17 $(INC) -o $@ $< -Xcompiler -pthread
 
 # the diagnostic build of round 8: per-phase timing of the batched kernel
 coarse_sieve_prof: coarse_sieve.cu gf2_wide_field.h gf2_wide_setup.h gf2_dlog.h
