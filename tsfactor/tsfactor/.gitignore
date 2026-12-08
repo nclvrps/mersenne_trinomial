@@ -1,7 +1,9 @@
 tsfactor
 tsfactor_cpu
+tsfactor_cpu_static
 tsfactor_gpu
 tsfactor_gpu_fat
+tsfactor_gpu_fat_static
 gcdbench
 gcdstress
 build_emul

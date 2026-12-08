@@ -30,50 +30,12 @@ vpath %.cpp . sieve cantor
 vpath %.cu  . sieve cantor stage2 scan
 vpath %.h   . common
 
-# NTL provides the subquadratic GCD backend and CanZass resolution --
-# REQUIRED for production; build or install NTL with the gf2x
-# multiplication backend (NTL_GF2X_LIB=on / libntl-dev + libgf2x-dev),
-# exactly as for factor.cpp: NTL without gf2x is many times slower on
-# large-degree polynomials (libntl.org/doc/tour-gf2x.html).
-#
-# Default link line is hardcoded (simplest and correct on both source
-# builds in /usr/local and distro packages); a try-link of ntl_check.cpp
-# VERIFIES it before building tsfactor and fails loudly with specifics
-# instead of silently producing a crippled binary.  Overrides:
-#   make NTLLIB="-L/opt/ntl/lib -lntl -lgf2x -lgmp"   (custom paths)
-#   make NTL_OK=0                                     (force naive; test only)
-NTLLIB ?= -lntl -lgf2x -lgmp
-NTLCHK := $(firstword $(wildcard common/ntl_check.cpp ntl_check.cpp))
-ifeq ($(origin NTL_OK),undefined)
-NTL_OK := $(shell if [ -n "$(NTLCHK)" ] && $(CXX) $(NTLCHK) $(NTLLIB) \
-  -o /tmp/ntl_chk_$$$$ >/dev/null 2>&1; then echo 1; else echo 0; fi; \
-  rm -f /tmp/ntl_chk_$$$$)
-endif
-ifeq ($(NTL_OK),1)
-NTLDEF = -DHAVE_NTL
-NTLSRC = $(firstword $(wildcard common/gf2_gcd_ntl.cpp gf2_gcd_ntl.cpp))
-NTLSRC_EMUL = build_emul/gf2_gcd_ntl.cpp
-NTLMSG = NTL: OK ($(NTLLIB))
-else
-ifeq ($(NTLCHK),)
-NTLMSG = NTL: FAILED -- ntl_check.cpp is MISSING from this directory, so the link check could not run
-else
-NTLMSG = NTL: FAILED -- '$(CXX) $(NTLCHK) $(NTLLIB)' does not link.  Install libntl-dev and libgf2x-dev (or set NTLLIB=... for custom paths); run 'make ntl-diag' for the full compiler error
-endif
-endif
-
 CPU  = gf2_dlog_selftest
 CUDA = coarse_sieve
 
 all: cpu cuda
 cpu: $(CPU)
 cuda: $(CUDA)
-
-ntl-diag:
-	@echo "== link check: $(CXX) $(NTLCHK) $(NTLLIB) =="
-	@$(CXX) $(NTLCHK) $(NTLLIB) -o /tmp/ntl_diag_bin && \
-	  echo "OK: NTL links and runs" && /tmp/ntl_diag_bin && \
-	  rm -f /tmp/ntl_diag_bin || true
 
 # host self-test of the discrete-log engines used by coarse_sieve
 # (gf2_dlog.h needs C++17: the bit-sliced arithmetic is expanded by folds)
@@ -124,4 +86,4 @@ emultest: emul-coarse_sieve
 
 clean:
 	rm -rf $(CPU) $(CUDA) build_emul
-.PHONY: all cpu cuda clean emultest ntl-diag
+.PHONY: all cpu cuda clean emultest

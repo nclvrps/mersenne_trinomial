@@ -128,6 +128,15 @@ tsfactor_gpu_fat: tsfactor_gpu.cu ts_core.h ts_cpu.h gf2_trin_host.h gf2_trinomi
 	  exit 1; fi
 	$(NVCC) $(NVFLAGS_FAT) $(INC) $(NTLDEF) -o $@ tsfactor_gpu.cu $(NTLSRC) $(NTLLIB) -Xcompiler -pthread
 
+# Compile for all modern GPUs (takes longer), and use static libraries for NTL, gf2x, GMP
+tsfactor_gpu_fat_static: tsfactor_gpu.cu ts_core.h ts_cpu.h gf2_trin_host.h gf2_trinomial_cuda.h gf2_cantor_cuda.h gf2_gcd.h gf2_gcd_ntl.cpp gf2_ec.h gf2_hgcd_base.h gf2_trin_sqr.cuh
+	@echo "== $(NTLMSG) =="
+	@if [ "$(NTL_OK)" != "1" ] && [ "$(ALLOW_NO_NTL)" != "1" ]; then \
+	  echo "ERROR: tsfactor_gpu needs NTL for factor resolution (CanZass)."; \
+	  echo "  Kernel-testing-only override: make ALLOW_NO_NTL=1 tsfactor_gpu"; \
+	  exit 1; fi
+	$(NVCC) $(NVFLAGS_FAT) $(INC) $(NTLDEF) -o $@ tsfactor_gpu.cu $(NTLSRC) -Xlinker -Bstatic -Xlinker -lntl -Xlinker -lgf2x -Xlinker -lgmp -Xlinker -Bdynamic -Xcompiler -pthread
+
 # tsfactor without a GPU (round 10): the same program with the CPU backend
 # (ts_cpu.h).  g++ only -- no CUDA.  -O3 for the squaring loops; OpenMP for
 # --threads (optional: without -fopenmp the option is ignored).
@@ -139,6 +148,14 @@ tsfactor_cpu: tsfactor_cpu.cpp ts_core.h ts_cpu.h gf2_trin_host.h gf2_gcd.h gf2_
 	  echo "  Kernel-testing-only override: make ALLOW_NO_NTL=1 tsfactor_cpu"; \
 	  exit 1; fi
 	$(CXX) $(CPUFLAGS) $(INC) $(NTLDEF) -o $@ tsfactor_cpu.cpp $(NTLSRC) $(NTLLIB) -pthread
+
+tsfactor_cpu_static: tsfactor_cpu.cpp ts_core.h ts_cpu.h gf2_trin_host.h gf2_gcd.h gf2_gcd_ntl.cpp gf2_ec.h gf2_hgcd_base.h gf2_cantor_core.h gf2_cantor_engine.h
+	@echo "== $(NTLMSG) =="
+	@if [ "$(NTL_OK)" != "1" ] && [ "$(ALLOW_NO_NTL)" != "1" ]; then \
+	  echo "ERROR: tsfactor_cpu needs NTL for factor resolution (CanZass)."; \
+	  echo "  Kernel-testing-only override: make ALLOW_NO_NTL=1 tsfactor_cpu"; \
+	  exit 1; fi
+	$(CXX) $(CPUFLAGS) $(INC) $(NTLDEF) -o $@ tsfactor_cpu.cpp $(NTLSRC) -Wl,-Bstatic $(NTLLIB) -Wl,-Bdynamic -pthread
 
 # CPU-only timing of the gcd paths on this machine's CPU and gf2x build:
 # NTL's gcd against tsfactor's default (the certified chain), plus the
