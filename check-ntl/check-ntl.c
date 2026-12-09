@@ -153,9 +153,9 @@ usage (int status)
   fprintf (stderr, "   --version            version\n");
   fprintf (stderr, "   -h, --help, -?       this help text\n");
   fprintf (stderr, "\nExamples:\n");
+  fprintf (stderr, "   ./check-ntl 74207281 i74207281.log-ext\n");
   fprintf (stderr, "   ./check-ntl 74207281 <(zcat i74207281.log-ext.gz)\n");
   fprintf (stderr, "   zcat i74207281.log-ext.gz | ./check-ntl 74207281\n");
-  fprintf (stderr, "   ./check-ntl 74207281 i74207281.log-ext\n");
   fprintf (stderr, "\n");
   
   exit (status);

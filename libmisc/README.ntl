@@ -26,7 +26,7 @@ sudo apt install libntl-dev
 mkdir libntl.org
 cd libntl.org
 
-git clone https://github.com/libntl/ntl
+git clone --depth 1 https://github.com/libntl/ntl
 
 cd ntl/src
 

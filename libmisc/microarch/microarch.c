@@ -38,6 +38,10 @@ static const char *detect_arch(void) {
         return "skylake-avx512";
     if (__builtin_cpu_is("skylake"))
         return "skylake";
+    if (__builtin_cpu_is("broadwell"))
+        return "broadwell";
+    if (__builtin_cpu_is("haswell"))
+        return "haswell";
 
     // 3. Generic microarchitecture level fallbacks (future or unrecognized CPUs)
     if (__builtin_cpu_supports("x86-64-v4")) return "x86-64-v4";

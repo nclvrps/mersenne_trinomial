@@ -42,13 +42,13 @@ cd    gitlab.com
 # However, when attempting to git clone with the command below,
 # it appears to require a username:
 
-git clone https://gitlab.com/gf2x/gf2x/gf2x.git/
+git clone --depth 1 https://gitlab.com/gf2x/gf2x/gf2x.git/
 Username for 'https://gitlab.com':
 
 
 # Note: before October 2026 this was hosted at gitlab.inria.fr,
 # which did block access to AI bots.
-# git clone https://gitlab.inria.fr/gf2x/gf2x.git/
+# git clone --depth 1 https://gitlab.inria.fr/gf2x/gf2x.git/
 
 
 cd gf2x

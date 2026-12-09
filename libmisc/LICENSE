@@ -1,0 +1,5 @@
+Although this repository as a whole is licensed under GPL v3
+(see the LICENSE file in the root directory of this repository),
+the three very small patches
+gf2x-1.patch  gf2x-2.patch  gf2x-3.patch
+are hereby licensed under exactly the same terms as the gf2x library itself.
